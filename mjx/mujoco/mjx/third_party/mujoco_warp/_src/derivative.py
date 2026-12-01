@@ -46,6 +46,7 @@ from mujoco.mjx.third_party.mujoco_warp._src.types import IntegratorType
 from mujoco.mjx.third_party.mujoco_warp._src.types import JointType
 from mujoco.mjx.third_party.mujoco_warp._src.types import Model
 from mujoco.mjx.third_party.mujoco_warp._src.types import OverflowType
+from mujoco.mjx.third_party.mujoco_warp._src.types import TendonType
 from mujoco.mjx.third_party.mujoco_warp._src.types import TrnType
 from mujoco.mjx.third_party.mujoco_warp._src.types import mat43
 from mujoco.mjx.third_party.mujoco_warp._src.types import vec6
@@ -681,80 +682,129 @@ def _qderiv_actuator_passive(enable_sleep: bool = False):
   return kernel
 
 
-# TODO(team): improve performance with tile operations?
 @cache_kernel
-def _qderiv_tendon_damping(enable_sleep: bool = False):
-  @wp.kernel(module="unique", enable_backward=False)
+def _qderiv_tendon_damping(nM: int, enable_sleep: bool = False, deterministic: bool = False):
+  module_options = {"enable_backward": False}
+  if deterministic:
+    module_options["deterministic"] = wp.DeterministicMode.RUN_TO_RUN
+    module_options["deterministic_max_records"] = nM
+
+  @wp.kernel(module="unique", module_options=module_options)
   def kernel(
     # Model:
-    ntendon: int,
     opt_timestep: wp.array[float],
+    opt_disableflags: int,
     dof_treeid: wp.array[int],
+    tendon_type: wp.array[int],
     tendon_actuatorid: wp.array[int],
+    tendon_plasticadr: wp.array[int],
     ten_J_rownnz: wp.array[int],
     ten_J_rowadr: wp.array[int],
     ten_J_colind: wp.array[int],
+    tendon_stiffness: wp.array2d[float],
+    tendon_stiffnesspoly: wp.array2d[wp.vec2],
     tendon_damping: wp.array2d[float],
     tendon_dampingpoly: wp.array2d[wp.vec2],
+    tendon_lengthspring: wp.array2d[wp.vec2],
     actuator_trntype: wp.array[int],
     actuator_trnid: wp.array[wp.vec2i],
     actuator_damping: wp.array2d[float],
     actuator_dampingpoly: wp.array2d[wp.vec2],
     actuator_gear: wp.array2d[wp.spatial_vector],
-    M_colind: wp.array[int],
-    M_hinit_i: wp.array[int],
+    M_elemid: wp.array2d[int],
     # Data in:
+    plastic_in: wp.array2d[float],
     ten_J_in: wp.array2d[float],
+    ten_length_in: wp.array2d[float],
     tree_awake_in: wp.array2d[int],
     ten_velocity_in: wp.array2d[float],
     # Out:
     qDeriv_out: wp.array2d[float],
   ):
-    worldid, madr = wp.tid()
-    dofiid = M_hinit_i[madr]
-    if wp.static(enable_sleep):
-      treeid = dof_treeid[dofiid]
-      if treeid >= 0 and tree_awake_in[worldid, treeid] == 0:
-        return
-    dofjid = M_colind[madr]
+    worldid, tenid = wp.tid()
 
-    qderiv = float(0.0)
-    for tenid in range(ntendon):
-      damping, dpoly = util_misc.tendon_damping_total(
-        tendon_actuatorid,
-        tendon_damping,
-        tendon_dampingpoly,
-        actuator_trntype,
-        actuator_trnid,
-        actuator_damping,
-        actuator_dampingpoly,
-        actuator_gear,
-        worldid,
-        tenid,
+    damping, dpoly = util_misc.tendon_damping_total(
+      tendon_actuatorid,
+      tendon_damping,
+      tendon_dampingpoly,
+      actuator_trntype,
+      actuator_trnid,
+      actuator_damping,
+      actuator_dampingpoly,
+      actuator_gear,
+      worldid,
+      tenid,
+    )
+    if damping == 0.0 and dpoly[0] == 0.0 and dpoly[1] == 0.0:
+      return
+
+    v = ten_velocity_in[worldid, tenid]
+
+    # spring range, needed only to detect a cable
+    ttype = tendon_type[tenid]
+    lower = float(0.0)
+    upper = float(0.0)
+    if ttype == TendonType.SPATIAL:
+      padr = tendon_plasticadr[tenid]
+      if padr >= 0:
+        lower = plastic_in[worldid, padr + 0]
+        upper = plastic_in[worldid, padr + 1]
+      else:
+        lengthspring = tendon_lengthspring[worldid % tendon_lengthspring.shape[0], tenid]
+        lower = lengthspring[0]
+        upper = lengthspring[1]
+
+    dfdv = float(0.0)
+    if lower == 0.0 and upper > 0.0:
+      # cable: derivative of the pull-only tension
+      dsbl_spring = bool(opt_disableflags & DisableBit.SPRING)
+      stiffness = tendon_stiffness[worldid % tendon_stiffness.shape[0], tenid]
+      spoly = tendon_stiffnesspoly[worldid % tendon_stiffnesspoly.shape[0], tenid]
+      is_cable, _, _, _, _, dTdv = util_misc.tendon_cable(
+        ttype,
+        lower,
+        upper,
+        ten_length_in[worldid, tenid],
+        v,
+        stiffness,
+        spoly,
+        damping,
+        dpoly,
+        dsbl_spring,
+        False,
       )
-      if damping == 0.0 and dpoly[0] == 0.0 and dpoly[1] == 0.0:
+      dfdv = dTdv
+    else:
+      dfdv = util_misc._poly_force_deriv(damping, dpoly, v, 1)
+
+    scale = opt_timestep[worldid % opt_timestep.shape[0]] * dfdv
+    if scale == 0.0:
+      return
+
+    # scatter h * b * J' * J into lower-triangular M-structure qDeriv
+    rownnz = ten_J_rownnz[tenid]
+    rowadr = ten_J_rowadr[tenid]
+    for i in range(rownnz):
+      sparseid_i = rowadr + i
+      Ji = ten_J_in[worldid, sparseid_i]
+      if Ji == 0.0:
         continue
+      dofi = ten_J_colind[sparseid_i]
+      if wp.static(enable_sleep):
+        treeid = dof_treeid[dofi]
+        if treeid >= 0 and tree_awake_in[worldid, treeid] == 0:
+          continue
+      scale_Ji = scale * Ji
 
-      rownnz = ten_J_rownnz[tenid]
-      rowadr = ten_J_rowadr[tenid]
-      Ji = float(0.0)
-      Jj = float(0.0)
-      for k in range(rownnz):
-        if Ji != 0.0 and Jj != 0.0:
-          break
-        sparseid = rowadr + k
-        colind = ten_J_colind[sparseid]
-        if colind == dofiid:
-          Ji = ten_J_in[worldid, sparseid]
-        if colind == dofjid:
-          Jj = ten_J_in[worldid, sparseid]
-
-      v = ten_velocity_in[worldid, tenid]
-      qderiv -= Ji * Jj * util_misc._poly_force_deriv(damping, dpoly, v, 1)
-
-    qderiv *= opt_timestep[worldid % opt_timestep.shape[0]]
-
-    qDeriv_out[worldid, madr] -= qderiv
+      for j in range(i + 1):
+        sparseid_j = rowadr + j
+        Jj = ten_J_in[worldid, sparseid_j]
+        if Jj == 0.0:
+          continue
+        dofj = ten_J_colind[sparseid_j]
+        elemid = M_elemid[dofi, dofj]
+        if elemid >= 0:
+          wp.atomic_add(qDeriv_out[worldid], elemid, scale_Ji * Jj)
 
   return kernel
 
@@ -1694,6 +1744,7 @@ def deriv_smooth_vel(m: Model, d: Data, out: wp.array2d[float]):
     out: M - dt * qDeriv (derivatives of smooth forces w.r.t velocities).
   """
   enable_sleep = bool(m.opt.enableflags & EnableBit.SLEEP)
+  det_atomics = bool(m.opt.deterministic & DeterminismType.ATOMICS)
 
   flags = DisableBit.ACTUATION | DisableBit.DAMPER
   if (m.opt.disableflags & flags) != flags:
@@ -1750,7 +1801,6 @@ def deriv_smooth_vel(m: Model, d: Data, out: wp.array2d[float]):
         outputs=[vel],
       )
       # out (qDeriv) is in M-structure.
-      det_atomics = bool(m.opt.deterministic & DeterminismType.ATOMICS)
       wp.launch(
         _qderiv_actuator_passive_actuation_sparse(m.nM if det_atomics else 0, det_atomics),
         dim=(d.nworld, m.nactuator),
@@ -1796,29 +1846,35 @@ def deriv_smooth_vel(m: Model, d: Data, out: wp.array2d[float]):
     else:
       wp.copy(out, d.M)
 
-  if m.ntendon and not (m.opt.disableflags & DisableBit.DAMPER):
+  if not (m.opt.disableflags & DisableBit.DAMPER):
     # flex_edgedamping is omitted: tree-only M sparsity drops inter-tree flexcomp blocks
     wp.launch(
-      _qderiv_tendon_damping(enable_sleep),
-      dim=(d.nworld, m.nC),
+      _qderiv_tendon_damping(m.nM if det_atomics else 0, enable_sleep, det_atomics),
+      dim=(d.nworld, m.ntendon),
       inputs=[
-        m.ntendon,
         m.opt.timestep,
+        m.opt.disableflags,
         m.dof_treeid,
+        m.tendon_type,
         m.tendon_actuatorid,
+        m.tendon_plasticadr,
         m.ten_J_rownnz,
         m.ten_J_rowadr,
         m.ten_J_colind,
+        m.tendon_stiffness,
+        m.tendon_stiffnesspoly,
         m.tendon_damping,
         m.tendon_dampingpoly,
+        m.tendon_lengthspring,
         m.actuator_trntype,
         m.actuator_trnid,
         m.actuator_damping,
         m.actuator_dampingpoly,
         m.actuator_gear,
-        m.M_colind,
-        m.M_hinit_i,
+        m.M_elemid,
+        d.plastic,
         d.ten_J,
+        d.ten_length,
         d.tree_awake,
         d.ten_velocity,
       ],
@@ -1826,7 +1882,7 @@ def deriv_smooth_vel(m: Model, d: Data, out: wp.array2d[float]):
     )
   if m.has_fluid:
     wp.launch(
-      _qderiv_ellipsoid_fluid(bool(m.opt.deterministic & DeterminismType.ATOMICS)),
+      _qderiv_ellipsoid_fluid(det_atomics),
       dim=(d.nworld, m.body_fluid_ellipsoid_adr.size, m.nC),
       inputs=[
         m.opt.timestep,
@@ -2331,7 +2387,12 @@ def _eff_diag_damp_shift(
 
 
 @cache_kernel
-def _eff_tendon_shift(max_ten_J_rownnz: int, deterministic: bool = False):
+def _eff_tendon_shift(
+  max_ten_J_rownnz: int,
+  dsbl_spring: bool = False,
+  dsbl_damper: bool = False,
+  deterministic: bool = False,
+):
   module_options = {"enable_backward": False}
   if deterministic:
     module_options["deterministic"] = wp.DeterministicMode.RUN_TO_RUN
@@ -2341,7 +2402,7 @@ def _eff_tendon_shift(max_ten_J_rownnz: int, deterministic: bool = False):
   def kernel(
     # Model:
     opt_timestep: wp.array[float],
-    opt_disableflags: int,
+    tendon_type: wp.array[int],
     tendon_actuatorid: wp.array[int],
     tendon_plasticadr: wp.array[int],
     ten_J_rownnz: wp.array[int],
@@ -2369,9 +2430,12 @@ def _eff_tendon_shift(max_ten_J_rownnz: int, deterministic: bool = False):
     worldid, tenid = wp.tid()
     h = opt_timestep[worldid % opt_timestep.shape[0]]
 
-    k = float(0.0)
-    if not (opt_disableflags & DisableBit.SPRING):
-      length = ten_length_in[worldid, tenid]
+    length = ten_length_in[worldid, tenid]
+    v = ten_velocity_in[worldid, tenid]
+    ttype = tendon_type[tenid]
+    lower = float(0.0)
+    upper = float(0.0)
+    if ttype == TendonType.SPATIAL or not wp.static(dsbl_spring):
       padr = tendon_plasticadr[tenid]
       if padr >= 0:
         lower = plastic_in[worldid, padr + 0]
@@ -2380,18 +2444,16 @@ def _eff_tendon_shift(max_ten_J_rownnz: int, deterministic: bool = False):
         range_spring = tendon_lengthspring[worldid % tendon_lengthspring.shape[0], tenid]
         lower = range_spring[0]
         upper = range_spring[1]
-      x = float(0.0)
-      if length > upper:
-        x = length - upper
-      elif length < lower:
-        x = length - lower
-      if x != 0.0:
-        stiff = tendon_stiffness[worldid % tendon_stiffness.shape[0], tenid]
-        spoly = tendon_stiffnesspoly[worldid % tendon_stiffnesspoly.shape[0], tenid]
-        k = wp.max(0.0, util_misc._poly_force_deriv(stiff, spoly, x, 0))
 
-    b = float(0.0)
-    if not (opt_disableflags & DisableBit.DAMPER):
+    stiff = float(0.0)
+    spoly = wp.vec2(0.0, 0.0)
+    if not wp.static(dsbl_spring):
+      stiff = tendon_stiffness[worldid % tendon_stiffness.shape[0], tenid]
+      spoly = tendon_stiffnesspoly[worldid % tendon_stiffnesspoly.shape[0], tenid]
+
+    damping = float(0.0)
+    dpoly = wp.vec2(0.0, 0.0)
+    if not wp.static(dsbl_damper):
       damping, dpoly = util_misc.tendon_damping_total(
         tendon_actuatorid,
         tendon_damping,
@@ -2404,15 +2466,41 @@ def _eff_tendon_shift(max_ten_J_rownnz: int, deterministic: bool = False):
         worldid,
         tenid,
       )
-      v = ten_velocity_in[worldid, tenid]
-      b = wp.max(0.0, util_misc._poly_force_deriv(damping, dpoly, v, 1))
+
+    # cable: derivatives of the pull-only tension
+    is_cable, _, _, _, dTdx, dTdv = util_misc.tendon_cable(
+      ttype,
+      lower,
+      upper,
+      length,
+      v,
+      stiff,
+      spoly,
+      damping,
+      dpoly,
+      wp.static(dsbl_spring),
+      wp.static(dsbl_damper),
+    )
+    k = float(0.0)
+    b = float(0.0)
+    if is_cable:
+      k = wp.max(0.0, dTdx)
+      b = wp.max(0.0, dTdv)
+    else:
+      if not wp.static(dsbl_spring):
+        x = wp.where(length > upper, length - upper, wp.where(length < lower, length - lower, 0.0))
+        if x != 0.0:
+          k = wp.max(0.0, util_misc._poly_force_deriv(stiff, spoly, x, 0))
+
+      if not wp.static(dsbl_damper):
+        b = wp.max(0.0, util_misc._poly_force_deriv(damping, dpoly, v, 1))
 
     ts = h * h * k + h * b
     tk = h * k
     efm_ts_out[worldid, tenid] = ts
 
     if k > 0.0:
-      ckv = tk * ten_velocity_in[worldid, tenid]
+      ckv = tk * v
       rowadr = ten_J_rowadr[tenid]
       rownnz = ten_J_rownnz[tenid]
       for j in range(rownnz):
@@ -4873,35 +4961,40 @@ def eff_shift(m: Model, d: Data):
     outputs=[d.efm_c, d.efm_diag],
   )
 
-  det_atomics = bool(m.opt.deterministic & DeterminismType.ATOMICS)
-  wp.launch(
-    _eff_tendon_shift(m.max_ten_J_rownnz if det_atomics else 0, det_atomics),
-    dim=(d.nworld, m.ntendon),
-    inputs=[
-      m.opt.timestep,
-      m.opt.disableflags,
-      m.tendon_actuatorid,
-      m.tendon_plasticadr,
-      m.ten_J_rownnz,
-      m.ten_J_rowadr,
-      m.ten_J_colind,
-      m.tendon_stiffness,
-      m.tendon_stiffnesspoly,
-      m.tendon_damping,
-      m.tendon_dampingpoly,
-      m.tendon_lengthspring,
-      m.actuator_trntype,
-      m.actuator_trnid,
-      m.actuator_damping,
-      m.actuator_dampingpoly,
-      m.actuator_gear,
-      d.plastic,
-      d.ten_J,
-      d.ten_length,
-      d.ten_velocity,
-    ],
-    outputs=[d.efm_c, d.efm_ts],
-  )
+  dsbl_spring = bool(m.opt.disableflags & DisableBit.SPRING)
+  dsbl_damper = bool(m.opt.disableflags & DisableBit.DAMPER)
+  if dsbl_spring and dsbl_damper:
+    d.efm_ts.zero_()
+  else:
+    det_atomics = bool(m.opt.deterministic & DeterminismType.ATOMICS)
+    wp.launch(
+      _eff_tendon_shift(m.max_ten_J_rownnz if det_atomics else 0, dsbl_spring, dsbl_damper, det_atomics),
+      dim=(d.nworld, m.ntendon),
+      inputs=[
+        m.opt.timestep,
+        m.tendon_type,
+        m.tendon_actuatorid,
+        m.tendon_plasticadr,
+        m.ten_J_rownnz,
+        m.ten_J_rowadr,
+        m.ten_J_colind,
+        m.tendon_stiffness,
+        m.tendon_stiffnesspoly,
+        m.tendon_damping,
+        m.tendon_dampingpoly,
+        m.tendon_lengthspring,
+        m.actuator_trntype,
+        m.actuator_trnid,
+        m.actuator_damping,
+        m.actuator_dampingpoly,
+        m.actuator_gear,
+        d.plastic,
+        d.ten_J,
+        d.ten_length,
+        d.ten_velocity,
+      ],
+      outputs=[d.efm_c, d.efm_ts],
+    )
 
   if not (m.opt.disableflags & DisableBit.SPRING):
     passive.flex_hessian(m, d)

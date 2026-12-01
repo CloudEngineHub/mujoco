@@ -104,6 +104,12 @@
          .. grid-item::
             :ref:`actuatorgroupdisable<option-actuatorgroupdisable>`
 
+         .. grid-item::
+            :ref:`fricmix<option-fricmix>`
+
+         .. grid-item::
+            :ref:`solmix<option-solmix>`
+
 
       .. dropdown:: :ref:`flag<option-flag>` :octicon:`dot`
 
@@ -2020,6 +2026,9 @@
 
                .. grid-item::
                   :ref:`sidesite<spatial-geom-sidesite>`
+
+               .. grid-item::
+                  :ref:`turns<spatial-geom-turns>`
 
 
          .. dropdown:: :ref:`pulley<spatial-pulley>` |*|

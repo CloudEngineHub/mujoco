@@ -122,6 +122,10 @@ typedef struct mjOption_ {        // physics options
   // sdf collision settings
   int sdf_initpoints;             // number of starting points for gradient descent
   int sdf_iterations;             // max number of iterations for gradient descent
+
+  // contact mixing settings
+  int fricmix;                    // friction mixing rule for contact pairs (mjtFricMix)
+  int solmix;                     // solver parameter mixing rule for contact pairs (mjtSolMix)
 } mjOption;
 
 
@@ -780,7 +784,7 @@ typedef struct mjModel_ {
   // list of all wrap objects in tendon paths
   int*      wrap_type;            // wrap object type (mjtWrap)               (nwrap x 1)
   int*      wrap_objid;           // object id: geom, site, joint             (nwrap x 1)
-  mjtNum*   wrap_prm;             // divisor, joint coef, or site id          (nwrap x 1)
+  mjtNum*   wrap_prm;             // divisor, coef, site id, winding          (nwrap x 1)
 
   // actuators
   int*      actuator_trntype;     // transmission type (mjtTrn)               (nactuator x 1)

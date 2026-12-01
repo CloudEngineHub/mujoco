@@ -123,7 +123,7 @@ public const int mjSC_IN = 1;
 public const int mjSC_OUT = 2;
 public const int mjSC_INOUT = 3;
 public const bool THIRD_PARTY_MUJOCO_MUJOCO_H_ = true;
-public const int mjVERSION_HEADER = 4000002;
+public const int mjVERSION_HEADER = 4001000;
 
 
 // ------------------------------------Enums------------------------------------
@@ -273,6 +273,7 @@ public enum mjtWrap : int{
   mjWRAP_SITE = 3,
   mjWRAP_SPHERE = 4,
   mjWRAP_CYLINDER = 5,
+  mjWRAP_SPOOL = 6,
 }
 public enum mjtTrn : int{
   mjTRN_JOINT = 0,
@@ -474,6 +475,15 @@ public enum mjtFlexSelf : int{
   mjFLEXSELF_BVH = 2,
   mjFLEXSELF_SAP = 3,
   mjFLEXSELF_AUTO = 4,
+}
+public enum mjtFricMix : int{
+  mjFRICMIX_MAX = 0,
+  mjFRICMIX_GEOMETRIC = 1,
+  mjFRICMIX_MIN = 2,
+}
+public enum mjtSolMix : int{
+  mjSOLMIX_AVERAGE = 0,
+  mjSOLMIX_SERIES = 1,
 }
 public enum mjtSDFType : int{
   mjSDFTYPE_SINGLE = 0,
@@ -968,6 +978,8 @@ public unsafe struct mjOption_ {
   public int disableactuator;
   public int sdf_initpoints;
   public int sdf_iterations;
+  public int fricmix;
+  public int solmix;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -5794,6 +5806,7 @@ public unsafe struct mjData_ {
   public int efm_active;
   public int nefmK;
   public int nefmcon;
+  public int nefmconK;
   public int nefmT;
   public int nefmA;
   public int nefmdof;
@@ -5984,6 +5997,7 @@ public unsafe struct mjData_ {
   public int* efm_dofid;
   public int* efm_con_ind;
   public double* efm_con_val;
+  public double* efm_conK;
   public double* efm_L;
   public double* efc_b;
   public double* iefc_aref;
@@ -6075,6 +6089,8 @@ public unsafe struct mjvGLCamera_ {
   public float frustum_near;
   public float frustum_far;
   public int orthographic;
+  public int projection;
+  public fixed float distortion[8];
 }
 
 [StructLayout(LayoutKind.Sequential)]

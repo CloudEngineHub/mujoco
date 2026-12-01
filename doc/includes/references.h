@@ -127,6 +127,7 @@ typedef struct mjData_ {
   int     efm_active;        // effective metric M+K: 0 off, 1 on, 2 on with general flex CSR
   int     nefmK;             // number of non-zeros in effective-stiffness CSR
   int     nefmcon;           // packed length of the contact rank-1 rows
+  int     nefmconK;          // size of efm_conK (packed aggregated contact CSR)
   int     nefmT;             // number of tendons with terms in the metric
   int     nefmA;             // number of actuators with terms in the metric
   int     nefmdof;           // number of covered vertex triples in the effective metric
@@ -422,6 +423,7 @@ typedef struct mjData_ {
   int*    efm_dofid;         // block k -> dof address of its vertex triple      (nefmdof x 1)
   int*    efm_con_ind;       // contact rows, packed [nnz, conid, colind...]     (nefmcon x 1)
   mjtNum* efm_con_val;       // contact rows, packed [scale, force, val...]      (nefmcon x 1)
+  mjtNum* efm_conK;          // packed aggregated contact lower-triangle CSR     (nefmconK x 1)
   mjtNum* efm_L;             // packed Cholesky factor of M+K or island lists    (nefmL x 1)
 
   //-------------------- arena-allocated: POSITION, VELOCITY, CONTROL/ACCELERATION dependent
@@ -502,6 +504,10 @@ typedef struct mjOption_ {        // physics options
   // sdf collision settings
   int sdf_initpoints;             // number of starting points for gradient descent
   int sdf_iterations;             // max number of iterations for gradient descent
+
+  // contact mixing settings
+  int fricmix;                    // friction mixing rule for contact pairs (mjtFricMix)
+  int solmix;                     // solver parameter mixing rule for contact pairs (mjtSolMix)
 } mjOption;
 typedef struct mjVisual_ {        // visualization options
   struct {                        // global parameters
@@ -1148,7 +1154,7 @@ typedef struct mjModel_ {
   // list of all wrap objects in tendon paths
   int*      wrap_type;            // wrap object type (mjtWrap)               (nwrap x 1)
   int*      wrap_objid;           // object id: geom, site, joint             (nwrap x 1)
-  mjtNum*   wrap_prm;             // divisor, joint coef, or site id          (nwrap x 1)
+  mjtNum*   wrap_prm;             // divisor, coef, site id, winding          (nwrap x 1)
 
   // actuators
   int*      actuator_trntype;     // transmission type (mjtTrn)               (nactuator x 1)
@@ -2492,6 +2498,7 @@ typedef struct mjsTendon_ {        // tendon specification
 typedef struct mjsWrap_ {          // wrapping object specification
   mjsElement* element;             // element type
   mjtWrap type;                    // wrap type
+  double turns;                    // turns wound on a cylinder in qpos0; nan: ordinary wrap
   mjString* info;                  // message appended to errors
 } mjsWrap;
 typedef struct mjsActuator_ {      // actuator specification
@@ -2771,7 +2778,8 @@ typedef enum mjtWrap {            // type of tendon wrap object
   mjWRAP_PULLEY,                  // pulley used to split tendon
   mjWRAP_SITE,                    // pass through site
   mjWRAP_SPHERE,                  // wrap around sphere
-  mjWRAP_CYLINDER                 // wrap around (infinite) cylinder
+  mjWRAP_CYLINDER,                // wrap around (infinite) cylinder
+  mjWRAP_SPOOL                    // wind around cylinder on a hinge, any number of turns
 } mjtWrap;
 typedef enum mjtTrn {             // type of actuator transmission
   mjTRN_JOINT         = 0,        // force on joint
@@ -3004,6 +3012,15 @@ typedef enum mjtFlexSelf {        // mode for flex selfcollide
   mjFLEXSELF_SAP,                 // use SAP in midphase
   mjFLEXSELF_AUTO                 // choose between BVH and SAP automatically
 } mjtFlexSelf;
+typedef enum mjtFricMix {         // friction mixing rule for contact pairs
+  mjFRICMIX_MAX       = 0,        // maximum: max(f1, f2)
+  mjFRICMIX_GEOMETRIC,            // geometric mean: sqrt(f1 * f2)
+  mjFRICMIX_MIN                   // minimum: min(f1, f2)
+} mjtFricMix;
+typedef enum mjtSolMix {          // solver parameter mixing rule for contact pairs
+  mjSOLMIX_AVERAGE    = 0,        // arithmetic average (legacy default)
+  mjSOLMIX_SERIES                 // viscoelastic series compliance (soft dominates)
+} mjtSolMix;
 typedef enum mjtSDFType {         // signed distance function (SDF) type
   mjSDFTYPE_SINGLE    = 0,        // single SDF
   mjSDFTYPE_INTERSECTION,         // max(A, B)
@@ -3522,8 +3539,10 @@ typedef struct mjvGLCamera_ {     // OpenGL camera
   float    frustum_near;          // near
   float    frustum_far;           // far
 
-  // orthographic / perspective
-  int      orthographic;          // 0: perspective; 1: orthographic
+  // projection and lens distortion; the frustum bounds distorted normalized image coordinates
+  int      orthographic;          // 0: perspective/fisheye; 1: orthographic
+  int      projection;            // camera projection (mjtProjection)
+  float    distortion[mjNDISTCOEF];  // lens distortion coefficients
 } mjvGLCamera;
 typedef struct mjvGeom_ {         // abstract geom
   // type info
