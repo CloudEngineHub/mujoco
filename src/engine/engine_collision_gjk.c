@@ -388,13 +388,19 @@ static void gjk(mjCCDStatus* status, mjCCDObj* obj1, mjCCDObj* obj2) {
 }
 
 
+// return 1 if CCD object is a geom or site (which can carry a shape margin)
+static inline int hasShapeMargin(const mjCCDObj* obj) {
+  return obj->geom >= 0 || obj->site >= 0;
+}
+
+
 // compute the support point in obj1 and obj2 for Minkowski difference
 static inline void support(mjtNum vert[3], mjtNum vert1[3], mjtNum vert2[3],
                            int* index1, int* index2, mjCCDObj* obj1, mjCCDObj* obj2,
                            const mjtNum dir[3], const mjtNum dir_neg[3]) {
   // obj1
   obj1->support(vert1, obj1, dir);
-  if (obj1->margin > 0 && obj1->geom >= 0) {
+  if (obj1->margin > 0 && hasShapeMargin(obj1)) {
     mjtNum margin = 0.5 * obj1->margin;
     vert1[0] += dir[0] * margin;
     vert1[1] += dir[1] * margin;
@@ -403,7 +409,7 @@ static inline void support(mjtNum vert[3], mjtNum vert1[3], mjtNum vert2[3],
 
   // obj2
   obj2->support(vert2, obj2, dir_neg);
-  if (obj2->margin > 0 && obj2->geom >= 0) {
+  if (obj2->margin > 0 && hasShapeMargin(obj2)) {
     mjtNum margin = 0.5 * obj2->margin;
     vert2[0] += dir_neg[0] * margin;
     vert2[1] += dir_neg[1] * margin;
@@ -2566,6 +2572,94 @@ static inline void inflate(int nx, mjtNum* x1, mjtNum* x2, mjtNum* dist,
 }
 
 
+// compute possible face normal of an hfield prism given up to 3 vertices;
+// only top/bottom faces are handled (vertical side walls, including hfield perimeter skirts,
+// fall back to a single contact)
+static int hfieldNormals(mjtNum* res, int resind[3], int dim, const mjCCDObj* obj,
+                         const int vi[3]) {
+  const mjtNum* prism = obj->data.hfield.prism;
+
+  int top = 1, bottom = 1;
+  for (int i = 0; i < dim; i++) {
+    if (vi[i] < 3 || vi[i] > 5) top = 0;
+    if (vi[i] < 0 || vi[i] > 2) bottom = 0;
+  }
+  if (top) {
+    mjtNum e1[3], e2[3], local[3];
+    sub3(e1, prism + 12, prism + 9);
+    sub3(e2, prism + 15, prism + 9);
+    cross3(local, e1, e2);
+    mju_normalize3(local);
+    globalcoord(res, obj->mat, NULL, local[0], local[1], local[2]);
+    resind[0] = 0;
+    return 1;
+  }
+  if (bottom) {
+    globalcoord(res, obj->mat, NULL, 0, 0, -1);
+    resind[0] = 1;
+    return 1;
+  }
+  return 0;
+}
+
+
+// compute possible edge normals of an hfield prism top or bottom triangle
+static int hfieldEdgeNormals(mjtNum* res, mjtNum* endverts, int dim, const mjCCDObj* obj,
+                             mjtNum v[9], const int vi[3]) {
+  const mjtNum* prism = obj->data.hfield.prism;
+  int v1i = vi[0];
+  if (v1i < 0 || v1i > 5) {
+    return 0;
+  }
+
+  int base = (v1i >= 3) ? 3 : 0;
+  globalcoord(v, obj->mat, obj->pos, prism[3*v1i + 0], prism[3*v1i + 1], prism[3*v1i + 2]);
+  if (dim == 2) {
+    int v2i = vi[1];
+    if (v2i < base || v2i > base + 2 || v2i == v1i) {
+      return 0;
+    }
+    globalcoord(v + 3, obj->mat, obj->pos, prism[3*v2i + 0], prism[3*v2i + 1], prism[3*v2i + 2]);
+    copy3(endverts, v + 3);
+    sub3(res, v + 3, v);
+    mju_normalize3(res);
+    return 1;
+  }
+  if (dim == 1) {
+    int cnt = 0;
+    for (int k = base; k < base + 3; k++) {
+      if (k == v1i) continue;
+      globalcoord(endverts + 3*cnt, obj->mat, obj->pos,
+                  prism[3*k + 0], prism[3*k + 1], prism[3*k + 2]);
+      sub3(res + 3*cnt, endverts + 3*cnt, v);
+      mju_normalize3(res + 3*cnt);
+      cnt++;
+    }
+    return cnt;
+  }
+  return 0;
+}
+
+
+// recover top (ind == 0) or bottom (ind == 1) triangle vertices of an hfield prism in global frame
+static int hfieldFace(mjtNum* res, const mjCCDObj* obj, int ind) {
+  const mjtNum* prism = obj->data.hfield.prism;
+  if (ind == 0) {
+    globalcoord(res + 0, obj->mat, obj->pos, prism[9], prism[10], prism[11]);
+    globalcoord(res + 3, obj->mat, obj->pos, prism[15], prism[16], prism[17]);
+    globalcoord(res + 6, obj->mat, obj->pos, prism[12], prism[13], prism[14]);
+    return 3;
+  }
+  if (ind == 1) {
+    globalcoord(res + 0, obj->mat, obj->pos, prism[0], prism[1], prism[2]);
+    globalcoord(res + 3, obj->mat, obj->pos, prism[3], prism[4], prism[5]);
+    globalcoord(res + 6, obj->mat, obj->pos, prism[6], prism[7], prism[8]);
+    return 3;
+  }
+  return 0;
+}
+
+
 // compute possible edge normals of a geom
 static inline int geomEdgeNormals(mjtNum* res, mjtNum* endverts, int dim, mjCCDObj* obj,
                                   mjtNum* triface, const int* trifacei, const mjtNum* x) {
@@ -2573,6 +2667,8 @@ static inline int geomEdgeNormals(mjtNum* res, mjtNum* endverts, int dim, mjCCDO
     return boxEdgeNormals(res, endverts, dim, obj, triface, trifacei);
   } else if (obj->geom_type == mjGEOM_MESH) {
     return meshEdgeNormals(res, endverts, dim, obj, triface, trifacei);
+  } else if (obj->geom_type == mjGEOM_HFIELD) {
+    return hfieldEdgeNormals(res, endverts, dim, obj, triface, trifacei);
   } else if (obj->geom_type == mjGEOM_CYLINDER) {
     return cylinderEdgeNormals(res, dim, obj);
   } else if (obj->geom_type == mjGEOM_CAPSULE) {
@@ -2611,6 +2707,10 @@ int mjc_multicontact(mjCCDObj* obj1, mjCCDObj* obj2, mjtNum* x1, mjtNum* x2, mjt
   if (obj1->geom_type == mjGEOM_CAPSULE || obj2->geom_type == mjGEOM_CAPSULE) {
     nmeshdegmax = nmeshdegmax < 2 ? 2 : nmeshdegmax;
     npolygonmax = npolygonmax < 2 ? 2 : npolygonmax;
+  }
+  if (obj1->geom_type == mjGEOM_HFIELD || obj2->geom_type == mjGEOM_HFIELD) {
+    nmeshdegmax = nmeshdegmax < 2 ? 2 : nmeshdegmax;
+    npolygonmax = npolygonmax < 3 ? 3 : npolygonmax;
   }
 
   int triface1i[3] = {0}, triface2i[3] = {0};
@@ -2671,6 +2771,8 @@ int mjc_multicontact(mjCCDObj* obj1, mjCCDObj* obj2, mjtNum* x1, mjtNum* x2, mjt
     nnorms1 = boxNormals(n1, idx1, nface1, obj1, triface1i, dir_neg);
   } else if (obj1->geom_type == mjGEOM_MESH) {
     nnorms1 = meshNormals(n1, idx1, nface1, obj1, triface1i);
+  } else if (obj1->geom_type == mjGEOM_HFIELD) {
+    nnorms1 = hfieldNormals(n1, idx1, nface1, obj1, triface1i);
   } else if (obj1->geom_type == mjGEOM_CYLINDER) {
     nnorms1 = cylinderNormals(n1, idx1, nface1, obj1, triface1i, dir_neg);
   } else if (obj1->geom_type == mjGEOM_PLANE) {
@@ -2680,6 +2782,8 @@ int mjc_multicontact(mjCCDObj* obj1, mjCCDObj* obj2, mjtNum* x1, mjtNum* x2, mjt
     nnorms2 = boxNormals(n2, idx2, nface2, obj2, triface2i, dir);
   } else if (obj2->geom_type == mjGEOM_MESH) {
     nnorms2 = meshNormals(n2, idx2, nface2, obj2, triface2i);
+  } else if (obj2->geom_type == mjGEOM_HFIELD) {
+    nnorms2 = hfieldNormals(n2, idx2, nface2, obj2, triface2i);
   } else if (obj2->geom_type == mjGEOM_CYLINDER) {
     nnorms2 = cylinderNormals(n2, idx2, nface2, obj2, triface2i, dir);
   } else if (obj2->geom_type == mjGEOM_PLANE) {
@@ -2737,6 +2841,9 @@ int mjc_multicontact(mjCCDObj* obj1, mjCCDObj* obj2, mjtNum* x1, mjtNum* x2, mjt
     } else if (obj1->geom_type == mjGEOM_MESH) {
       int ind = (edgecon2 ? idx1[j] : idx1[i]);
       nface1 = meshFace(face1, obj1, ind);
+    } else if (obj1->geom_type == mjGEOM_HFIELD) {
+      int ind = (edgecon2 ? idx1[j] : idx1[i]);
+      nface1 = hfieldFace(face1, obj1, ind);
     } else if (obj1->geom_type == mjGEOM_CYLINDER) {
       int ind = (edgecon2 ? idx1[j] : idx1[i]);
       nface1 = cylinderFace(face1, obj1, ind);
@@ -2762,6 +2869,8 @@ int mjc_multicontact(mjCCDObj* obj1, mjCCDObj* obj2, mjtNum* x1, mjtNum* x2, mjt
       nface2 = boxFace(face2, obj2, idx2[j]);
     } else if (obj2->geom_type == mjGEOM_MESH) {
       nface2 = meshFace(face2, obj2, idx2[j]);
+    } else if (obj2->geom_type == mjGEOM_HFIELD) {
+      nface2 = hfieldFace(face2, obj2, idx2[j]);
     } else if (obj2->geom_type == mjGEOM_CYLINDER) {
       nface2 = cylinderFace(face2, obj2, idx2[j]);
     } else if (obj2->geom_type == mjGEOM_PLANE) {
@@ -2773,8 +2882,8 @@ int mjc_multicontact(mjCCDObj* obj1, mjCCDObj* obj2, mjtNum* x1, mjtNum* x2, mjt
   mjtNum wit_dir[3], normal[3];
 
   // remaining uninflated margins (capsule edges are already inflated via x1/x2)
-  mjtNum margin1 = (obj1->geom >= 0 && obj1->geom_type != mjGEOM_CAPSULE) ? 0.5 * obj1->margin : 0;
-  mjtNum margin2 = (obj2->geom >= 0 && obj2->geom_type != mjGEOM_CAPSULE) ? 0.5 * obj2->margin : 0;
+  mjtNum margin1 = (hasShapeMargin(obj1) && obj1->geom_type != mjGEOM_CAPSULE) ? 0.5 * obj1->margin : 0;
+  mjtNum margin2 = (hasShapeMargin(obj2) && obj2->geom_type != mjGEOM_CAPSULE) ? 0.5 * obj2->margin : 0;
   mjtNum margin = margin1 + margin2;
 
   int nx;
@@ -2853,13 +2962,13 @@ mjtNum mjc_ccd(const mjCCDConfig* config, mjCCDStatus* status, mjCCDObj* obj1, m
   // special handling for sphere, capsule, and margin (shrink to underlying geom)
   if (obj1->geom_type == mjGEOM_SPHERE || obj2->geom_type == mjGEOM_SPHERE ||
       obj1->geom_type == mjGEOM_CAPSULE || obj2->geom_type == mjGEOM_CAPSULE ||
-      (obj1->geom >= 0 && obj2->geom >= 0 && (obj1->margin > 0 || obj2->margin > 0))) {
+      (hasShapeMargin(obj1) && hasShapeMargin(obj2) && (obj1->margin > 0 || obj2->margin > 0))) {
     void (*support1)(mjtNum*, struct _mjCCDObj*, const mjtNum*) = obj1->support;
     void (*support2)(mjtNum*, struct _mjCCDObj*, const mjtNum*) = obj2->support;
     mjtNum full_margin1 = 0, full_margin2 = 0;
     mjtNum margin1 = obj1->margin, margin2 = obj2->margin;
 
-    if (obj1->geom >= 0) {
+    if (hasShapeMargin(obj1)) {
       full_margin1 = 0.5 * margin1;
       obj1->margin = 0;
     }
@@ -2871,7 +2980,7 @@ mjtNum mjc_ccd(const mjCCDConfig* config, mjCCDStatus* status, mjCCDObj* obj1, m
       obj1->support = mjc_lineSupport;
     }
 
-    if (obj2->geom >= 0) {
+    if (hasShapeMargin(obj2)) {
       full_margin2 = 0.5 * margin2;
       obj2->margin = 0;
     }

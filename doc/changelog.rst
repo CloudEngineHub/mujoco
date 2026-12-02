@@ -2,6 +2,48 @@
 Changelog
 =========
 
+Upcoming Version (not yet released)
+-----------------------------------
+
+Engine
+^^^^^^
+- Added :ref:`multiccd<coMultiCCD>` support for :ref:`height field<asset-hfield>` prisms in the native CCD pipeline,
+  producing up to 4 contacts per prism for boxes, meshes, and cylinders, and up to 2 contacts for capsules.
+- Added site support (:at:`site1` / :at:`site2`, :ref:`mjOBJ_SITE<mjtObj>`) to the :ref:`distance<sensor-distance>`,
+  :ref:`normal<sensor-normal>`, and :ref:`fromto<sensor-fromto>` :ref:`collision sensors<collision-sensors>`.
+
+Deformables
+^^^^^^^^^^^
+- :ref:`Passive<flex-contact-passive>` :ref:`flex<deformable-flex>` contact stiffness is now weighted by rest-state
+  surface quadrature (new ``mjModel.flexvert_weight0`` and ``mjModel.flexelem_weight0`` fields computed in
+  :ref:`mj_setConst`, using dual boundary-triangle area on the surface with a volume fallback for 3D interior
+  vertices/elements, and split evenly across multiple contacts from the same colliding pair). Previously, contact
+  stiffness scaled uniformly with vertex count (shrinking with 3D mesh refinement and biasing forces toward denser
+  triangulations). Existing models using passive flex contacts can change behavior.
+
+Rendering
+^^^^^^^^^
+- :ref:`mjrf_createContext` now registers a built-in ``filament:`` :ref:`resource provider<exProvider>` automatically
+  when none is registered, so standalone Filament rendering loads its shaders and fallback IBL without requiring
+  MuJoCo Studio.
+- Desktop CMake builds and release archives now build ``mujoco_filament`` as a shared library
+  (``libmujoco_filament.{so,dylib}``, ``mujoco_filament.{dll,lib}``) with ``MJRFAPI`` symbol exports in
+  ``mjrfilament.h`` (define ``MJRF_STATIC`` when linking a static ``mujoco_filament`` library).
+
+Python bindings
+^^^^^^^^^^^^^^^
+- Decoupled ``mujoco._render_filament`` from ``mujoco.studio._studio`` into a standalone extension module linked against
+  ``libmujoco_filament``, so importing ``mujoco.mjrf`` or ``mujoco.rendering.filament`` no longer loads MuJoCo Studio or
+  SDL2.
+
+OpenUSD
+^^^^^^^
+- Added the :doc:`mjcPhysics <OpenUSD/mjcPhysics>` ``MjcCameraAPI`` for the camera attributes that ``UsdGeomCamera``
+  does not express: resolution, output types, tracking mode and target, inter-pupillary distance, projection override,
+  and lens distortion coefficients.
+- The USD decoder now imports ``UsdGeomCamera`` prims as cameras, including their aperture offsets and ``MjcCameraAPI``
+  attributes.
+
 Version 4.1.0 (December 1, 2026)
 --------------------------------
 

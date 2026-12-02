@@ -35,6 +35,7 @@ public const bool MUJOCO_HELPER_DLL_IMPORT = true;
 public const bool MUJOCO_HELPER_DLL_EXPORT = true;
 public const bool MJAPI = true;
 public const bool MJLOCAL = true;
+public const bool MJRFAPI = true;
 public const bool THIRD_PARTY_MUJOCO_MJMACRO_H_ = true;
 public const bool THIRD_PARTY_MUJOCO_MJMODEL_H_ = true;
 public const double mjMINMU = 1e-05;
@@ -123,7 +124,7 @@ public const int mjSC_IN = 1;
 public const int mjSC_OUT = 2;
 public const int mjSC_INOUT = 3;
 public const bool THIRD_PARTY_MUJOCO_MUJOCO_H_ = true;
-public const int mjVERSION_HEADER = 4001000;
+public const int mjVERSION_HEADER = 4001001;
 
 
 // ------------------------------------Enums------------------------------------
@@ -1419,6 +1420,8 @@ public unsafe struct mjModel_ {
   public double* flex_node0;
   public double* flexedge_length0;
   public double* flexedge_invweight0;
+  public double* flexvert_weight0;
+  public double* flexelem_weight0;
   public double* flex_radius;
   public double* flex_size;
   public double* flex_stiffness;

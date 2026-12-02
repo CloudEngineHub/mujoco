@@ -44,6 +44,7 @@
 #include <mujoco/mujoco.h>
 #include "cc/array_safety.h"
 #include "engine/engine_core_constraint.h"
+#include "engine/engine_util_misc.h"
 #include "user/user_api.h"
 #include "user/user_cache.h"
 #include "user/user_model.h"
@@ -5087,9 +5088,9 @@ void mjCSite::Compile(void) {
   // check type
   if (type < 0 || type >= mjNGEOMTYPES) { throw mjCError(this, "invalid type in site"); }
 
-  // do not allow hfields and planes
-  if (type == mjGEOM_HFIELD || type == mjGEOM_PLANE) {
-    throw mjCError(this, "hfields and planes not allowed in site");
+  // do not allow hfields, planes, and SDFs
+  if (!mju_isCompactConvexGeom(type)) {
+    throw mjCError(this, "hfields, planes, and SDFs not allowed in site");
   }
 
   // check mesh
@@ -10022,21 +10023,21 @@ void mjCSensor::Compile(void) {
         }
         datatype  = mjDATATYPE_REAL;
         int stype = static_cast<mjCSite*>(ref)->spec.type;
-        if (stype < mjGEOM_SPHERE || stype > mjGEOM_MESH) {
+        if (!mju_isCompactConvexGeom(stype)) {
           throw mjCError(this,
                          "site '%s' in enclosed insidesite sensor must be a compact convex shape",
                          ref->name.c_str());
         }
         if (objtype == mjOBJ_GEOM) {
           int gtype = static_cast<mjCGeom*>(obj)->Type();
-          if (gtype < mjGEOM_SPHERE || gtype > mjGEOM_MESH) {
+          if (!mju_isCompactConvexGeom(gtype)) {
             throw mjCError(this,
                            "geom '%s' in enclosed insidesite sensor must be a compact convex shape",
                            obj->name.c_str());
           }
         } else if (objtype == mjOBJ_SITE) {
           int o_stype = static_cast<mjCSite*>(obj)->spec.type;
-          if (o_stype < mjGEOM_SPHERE || o_stype > mjGEOM_MESH) {
+          if (!mju_isCompactConvexGeom(o_stype)) {
             throw mjCError(this,
                            "site '%s' in enclosed insidesite sensor must be a compact convex shape",
                            obj->name.c_str());
@@ -10047,7 +10048,7 @@ void mjCSensor::Compile(void) {
           for (size_t i = 0; i < bodies.size(); ++i) {
             for (const mjCGeom* geom : bodies[i]->GetList<mjCGeom>()) {
               ngeom++;
-              if (geom->Type() < mjGEOM_SPHERE || geom->Type() > mjGEOM_MESH) {
+              if (!mju_isCompactConvexGeom(geom->Type())) {
                 throw mjCError(
                     this,
                     "geom '%s' in enclosed insidesite sensor must be a compact convex shape",
@@ -10070,21 +10071,42 @@ void mjCSensor::Compile(void) {
     case mjSENS_GEOMDIST:
     case mjSENS_GEOMNORMAL:
     case mjSENS_GEOMFROMTO:
-      // must be attached to body or geom
-      if ((objtype != mjOBJ_BODY && objtype != mjOBJ_GEOM) ||
-          (reftype != mjOBJ_BODY && reftype != mjOBJ_GEOM)) {
-        throw mjCError(this, "sensor must be attached to body or geom");
+      // must be attached to body, geom, or site
+      if ((objtype != mjOBJ_BODY && objtype != mjOBJ_GEOM && objtype != mjOBJ_SITE) ||
+          (reftype != mjOBJ_BODY && reftype != mjOBJ_GEOM && reftype != mjOBJ_SITE)) {
+        throw mjCError(this, "sensor must be attached to body, geom, or site");
       }
 
       // objects must be different
       if (objtype == reftype && obj == ref) {
-        throw mjCError(this, "1st body/geom must be different from 2nd body/geom");
+        throw mjCError(this, "1st body/geom/site must be different from 2nd body/geom/site");
       }
 
       // height fields are not necessarily convex and are not yet supported
       if ((objtype == mjOBJ_GEOM && static_cast<mjCGeom*>(obj)->Type() == mjGEOM_HFIELD) ||
           (reftype == mjOBJ_GEOM && static_cast<mjCGeom*>(ref)->Type() == mjGEOM_HFIELD)) {
         throw mjCError(this, "height fields are not supported in geom distance sensors");
+      }
+
+      if (objtype == mjOBJ_SITE || reftype == mjOBJ_SITE) {
+        // site distance queries use CCD/plane support and do not go through the
+        // geom-only hfield/SDF collision routines
+        auto has_geom_type = [](mjtObj t, mjCBase* o, mjtGeom geom_type) {
+          if (t == mjOBJ_GEOM) { return static_cast<mjCGeom*>(o)->Type() == geom_type; }
+          if (t == mjOBJ_BODY) {
+            for (const mjCGeom* geom : static_cast<const mjCBody*>(o)->GetList<mjCGeom>()) {
+              if (geom->Type() == geom_type) { return true; }
+            }
+          }
+          return false;
+        };
+        if (has_geom_type(objtype, obj, mjGEOM_HFIELD) ||
+            has_geom_type(reftype, ref, mjGEOM_HFIELD)) {
+          throw mjCError(this, "height fields are not supported in geom distance sensors");
+        }
+        if (has_geom_type(objtype, obj, mjGEOM_SDF) || has_geom_type(reftype, ref, mjGEOM_SDF)) {
+          throw mjCError(this, "SDF geoms are not supported with sites in geom distance sensors");
+        }
       }
       break;
 
