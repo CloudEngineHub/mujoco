@@ -493,41 +493,48 @@ void mj_camlight(const mjModel* m, mjData* d) {
 }
 
 
-// update dynamic BVH; leaf aabbs must be updated before call
-void mj_updateDynamicBVH(const mjModel* m, mjData* d, int bvhadr, int bvhnum) {
-  if (bvhnum <= 1) {
+// update dynamic BVH in a single bottom-up pass, fusing leaf AABB copies from leaf_aabb
+static void updateDynamicBVH(const mjModel* m, mjData* d, int bvhadr, int bvhnum,
+                             const mjtNum* leaf_aabb) {
+  if (bvhnum <= 0) {
+    return;
+  }
+
+  const int* nodeid = m->bvh_nodeid + bvhadr;
+  mjtNum* bvh = d->bvh_aabb_dyn + 6*(bvhadr - m->nbvhstatic);
+
+  if (bvhnum == 1) {
+    if (nodeid[0] >= 0) {
+      mji_copy6(bvh, leaf_aabb+6*nodeid[0]);
+    }
     return;
   }
 
   mj_markStack(d);
-  const int* nodeid = m->bvh_nodeid + bvhadr;
   const int* child = m->bvh_child + 2*bvhadr;
-  mjtNum* bvh = d->bvh_aabb_dyn + 6*(bvhadr - m->nbvhstatic);
-  mjtNum* bmin = mjSTACKALLOC(d, 4*bvhnum, mjtNum);
-  mjtNum* bmax = mjSTACKALLOC(d, 4*bvhnum, mjtNum);
+  mjtNum* bminmax = mjSTACKALLOC(d, 8*bvhnum, mjtNum);
   mjtNum4 half = v4_splat(0.5);
 
-  // update non-leafs in backward pass (parents come before children)
+  // update leaves and internal nodes in backward pass (parents come before children)
   for (int i=bvhnum-1; i >= 0; i--) {
     mjtNum* aabb = bvh + 6*i;
-    if (nodeid[i] >= 0) {
-      // leaf: unpack (center, size) into scratch (min, max)
-      mjtNum4 c = v4_load3(aabb);
-      mjtNum4 s = v4_load3(aabb+3);
-      v4_store(bmin+4*i, v4_sub(c, s));
-      v4_store(bmax+4*i, v4_add(c, s));
+    int nid = nodeid[i];
+    if (nid >= 0) {
+      const mjtNum* src = leaf_aabb + 6*nid;
+      mjtNum4 c = v4_load3(src);
+      mjtNum4 s = v4_load3(src+3);
+      v4_store3(aabb, c);
+      v4_store3(aabb+3, s);
+      v4_store(bminmax+8*i,   v4_sub(c, s));
+      v4_store(bminmax+8*i+4, v4_add(c, s));
     } else {
-      int child1 = child[2*i];
-      int child2 = child[2*i+1];
-
-      // compute new (min, max)
-      mjtNum4 lo = v4_min(v4_load(bmin+4*child1), v4_load(bmin+4*child2));
-      mjtNum4 hi = v4_max(v4_load(bmax+4*child1), v4_load(bmax+4*child2));
-      v4_store(bmin+4*i, lo);
-      v4_store(bmax+4*i, hi);
-
-      // convert to (center, size)
-      v4_store3(aabb, v4_mul(half, v4_add(hi, lo)));
+      const mjtNum* mm1 = bminmax + 8*child[2*i];
+      const mjtNum* mm2 = bminmax + 8*child[2*i+1];
+      mjtNum4 lo = v4_min(v4_load(mm1),   v4_load(mm2));
+      mjtNum4 hi = v4_max(v4_load(mm1+4), v4_load(mm2+4));
+      v4_store(bminmax+8*i,   lo);
+      v4_store(bminmax+8*i+4, hi);
+      v4_store3(aabb,   v4_mul(half, v4_add(hi, lo)));
       v4_store3(aabb+3, v4_mul(half, v4_sub(hi, lo)));
     }
   }
@@ -587,60 +594,56 @@ void mj_flexSkip(const mjModel* m, mjData* d, int skiprigid) {
     }
   }
 
-  // compute flex element aabb
+  // compute flex element aabb and update flex bvh_aabb_dyn per flex (keeps elem AABBs warm in L2)
+  mjtNum4 half = v4_splat(0.5);
+  int update_bvh = !mjDISABLED(mjDSBL_MIDPHASE);
   for (int f=0; f < m->nflex; f++) {
     int dim = m->flex_dim[f];
     mjtNum box[2];
     mjtNum pad = mj_rodBoxSize(m, f, box) ? mju_max(m->flex_radius[f], mju_norm(box, 2))
                                           : m->flex_radius[f];
+    mjtNum4 vpad = v4_splat(pad);
 
-    // process elements of this flex
     int elemnum = m->flex_elemnum[f];
-    for (int e=0; e < elemnum; e++) {
-      const int* edata = m->flex_elem + m->flex_elemdataadr[f] + e*(dim+1);
-      const mjtNum* vert = d->flexvert_xpos + 3*m->flex_vertadr[f];
+    const int* edata = m->flex_elem + m->flex_elemdataadr[f];
+    const mjtNum* vert = d->flexvert_xpos + 3*m->flex_vertadr[f];
+    mjtNum* aabb = d->flexelem_aabb + 6*m->flex_elemadr[f];
 
-      // compute min and max along each global axis
-      mjtNum xmin[3], xmax[3];
-      mji_copy3(xmin, vert+3*edata[0]);
-      mji_copy3(xmax, vert+3*edata[0]);
-      for (int i=1; i <= dim; i++) {
-        for (int j=0; j < 3; j++) {
-          mjtNum value = vert[3*edata[i]+j];
-          xmin[j] = mju_min(xmin[j], value);
-          xmax[j] = mju_max(xmax[j], value);
-        }
+    if (dim == 1) {
+      for (int e=0; e < elemnum; e++, edata += 2, aabb += 6) {
+        mjtNum4 v0 = v4_load3(vert+3*edata[0]);
+        mjtNum4 v1 = v4_load3(vert+3*edata[1]);
+        mjtNum4 lo = v4_min(v0, v1);
+        mjtNum4 hi = v4_max(v0, v1);
+        v4_store3(aabb,   v4_mul(half, v4_add(hi, lo)));
+        v4_store3(aabb+3, v4_add(v4_mul(half, v4_sub(hi, lo)), vpad));
       }
-
-      // compute aabb (center, size)
-      int base = m->flex_elemadr[f] + e;
-      d->flexelem_aabb[6*base+0] = 0.5*(xmax[0]+xmin[0]);
-      d->flexelem_aabb[6*base+1] = 0.5*(xmax[1]+xmin[1]);
-      d->flexelem_aabb[6*base+2] = 0.5*(xmax[2]+xmin[2]);
-      d->flexelem_aabb[6*base+3] = 0.5*(xmax[0]-xmin[0]) + pad;
-      d->flexelem_aabb[6*base+4] = 0.5*(xmax[1]-xmin[1]) + pad;
-      d->flexelem_aabb[6*base+5] = 0.5*(xmax[2]-xmin[2]) + pad;
+    } else if (dim == 2) {
+      for (int e=0; e < elemnum; e++, edata += 3, aabb += 6) {
+        mjtNum4 v0 = v4_load3(vert+3*edata[0]);
+        mjtNum4 v1 = v4_load3(vert+3*edata[1]);
+        mjtNum4 v2 = v4_load3(vert+3*edata[2]);
+        mjtNum4 lo = v4_min(v4_min(v0, v1), v2);
+        mjtNum4 hi = v4_max(v4_max(v0, v1), v2);
+        v4_store3(aabb,   v4_mul(half, v4_add(hi, lo)));
+        v4_store3(aabb+3, v4_add(v4_mul(half, v4_sub(hi, lo)), vpad));
+      }
+    } else if (dim == 3) {
+      for (int e=0; e < elemnum; e++, edata += 4, aabb += 6) {
+        mjtNum4 v0 = v4_load3(vert+3*edata[0]);
+        mjtNum4 v1 = v4_load3(vert+3*edata[1]);
+        mjtNum4 v2 = v4_load3(vert+3*edata[2]);
+        mjtNum4 v3 = v4_load3(vert+3*edata[3]);
+        mjtNum4 lo = v4_min(v4_min(v0, v1), v4_min(v2, v3));
+        mjtNum4 hi = v4_max(v4_max(v0, v1), v4_max(v2, v3));
+        v4_store3(aabb,   v4_mul(half, v4_add(hi, lo)));
+        v4_store3(aabb+3, v4_add(v4_mul(half, v4_sub(hi, lo)), vpad));
+      }
     }
-  }
 
-  // update flex bhv_aabb_dyn if needed
-  if (!mjDISABLED(mjDSBL_MIDPHASE)) {
-    for (int f=0; f < m->nflex; f++) {
-      if (m->flex_bvhadr[f] >= 0) {
-        int flex_bvhadr = m->flex_bvhadr[f];
-        int flex_bvhnum = m->flex_bvhnum[f];
-
-        // copy element aabbs to bhv leaf aabbs
-        for (int i=flex_bvhadr; i < flex_bvhadr+flex_bvhnum; i++) {
-          if (m->bvh_nodeid[i] >= 0) {
-            mji_copy6(d->bvh_aabb_dyn + 6*(i - m->nbvhstatic),
-                      d->flexelem_aabb + 6*(m->flex_elemadr[f] + m->bvh_nodeid[i]));
-          }
-        }
-
-        // update dynamic BVH
-        mj_updateDynamicBVH(m, d, m->flex_bvhadr[f], m->flex_bvhnum[f]);
-      }
+    if (update_bvh && m->flex_bvhadr[f] >= 0) {
+      updateDynamicBVH(m, d, m->flex_bvhadr[f], m->flex_bvhnum[f],
+                       d->flexelem_aabb+6*m->flex_elemadr[f]);
     }
   }
 
@@ -1035,7 +1038,7 @@ void mj_tendon(const mjModel* m, mjData* d) {
   int wrapcount = 0;
   for (int i=0; i < nten; i++) {
     // skip sleeping tendon
-    if (sleep_filter && mj_sleepState(m, d, mjOBJ_TENDON, i) == mjS_ASLEEP) {
+    if (sleep_filter && mj_tendonSleepState(m, d, i) == mjS_ASLEEP) {
       continue;
     }
 
@@ -1386,9 +1389,10 @@ void mj_transmission(const mjModel* m, mjData* d) {
     int nnz, adr = rowadr[out];
 
     // skip sleeping actuator: zero all rows of its output block
-    if (sleep_filter && mj_sleepState(m, d, mjOBJ_ACTUATOR, i) == mjS_ASLEEP) {
-      for (int k=0; k < m->actuator_outnum[i]; k++) {
-        rowadr[out+k] = out+k == 0 ? 0 : rowadr[out+k-1] + rownnz[out+k-1];
+    if (sleep_filter && mj_actuatorSleepState(m, d, i) == mjS_ASLEEP) {
+      rownnz[out] = 0;
+      for (int k=1; k < m->actuator_outnum[i]; k++) {
+        rowadr[out+k] = adr;
         rownnz[out+k] = 0;
       }
       continue;
@@ -1932,7 +1936,7 @@ void mj_tendonArmature(const mjModel* m, mjData* d) {
 
   for (int k=0; k < ntendon; k++) {
     // skip sleeping tendon
-    if (sleep_filter && mj_sleepState(m, d, mjOBJ_TENDON, k) == mjS_ASLEEP) {
+    if (sleep_filter && mj_tendonSleepState(m, d, k) == mjS_ASLEEP) {
       continue;
     }
 
@@ -1957,7 +1961,7 @@ void mj_tendonArmature(const mjModel* m, mjData* d) {
       // M[i,:] += armature * ten_J[i] * ten_J
       int i = J_colind[j];
       // TODO: wake trees coupled by two-tree armature tendons in mj_wakeTendon
-      if (sleep_filter && mj_sleepState(m, d, mjOBJ_DOF, i) == mjS_ASLEEP) {
+      if (sleep_filter && mj_dofSleepState(m, d, i) == mjS_ASLEEP) {
         continue;
       }
       int M_adr = M_rowadr[i];
@@ -3133,7 +3137,7 @@ void mj_rnePostConstraint(const mjModel* m, mjData* d) {
       }
 
       // sleeping tendon: no path
-      if (sleep_filter && mj_sleepState(m, d, mjOBJ_TENDON, t) == mjS_ASLEEP) {
+      if (sleep_filter && mj_tendonSleepState(m, d, t) == mjS_ASLEEP) {
         continue;
       }
 
@@ -3209,7 +3213,7 @@ void mj_tendonBias(const mjModel* m, mjData* d, mjtNum* qfrc) {
   // add bias term due to tendon armature
   for (int i=0; i < ntendon; i++) {
     // skip sleeping tendon
-    if (sleep && mj_sleepState(m, d, mjOBJ_TENDON, i) == mjS_ASLEEP) {
+    if (sleep && mj_tendonSleepState(m, d, i) == mjS_ASLEEP) {
       continue;
     }
 
@@ -3234,7 +3238,7 @@ void mj_tendonBias(const mjModel* m, mjData* d, mjtNum* qfrc) {
       const mjtNum* ten_J = d->ten_J + adr;
       for (int j=0; j < nnz; j++) {
         int dof = colind[j];
-        if (sleep_filter && mj_sleepState(m, d, mjOBJ_DOF, dof) == mjS_ASLEEP) {
+        if (sleep_filter && mj_dofSleepState(m, d, dof) == mjS_ASLEEP) {
           continue;
         }
         qfrc[dof] += coef * ten_J[j];

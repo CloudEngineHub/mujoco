@@ -14,12 +14,29 @@ Engine
 
 Deformables
 ^^^^^^^^^^^
+- 1D :ref:`flexes<deformable-flex>` (ropes, cables) can now use the experimental :ref:`IPC<option-flag-ipc>` contact
+  mode (``<flag ipc="enable"/>``), keeping positive-radius circular 1D flexes intersection-free when tying knots or
+  under fast impact. Supported pairs use physical-radius standoffs (1D self-contact, 1D-1D, 1D-2D cloth, and static
+  plane/sphere/capsule/box/mesh geoms), couple sliding friction into 1D DER rod twist DOFs, and share the IPC
+  restriction that vertices must be attached to static or slide-only bodies. Added the ``model/flex/knot.xml`` example.
 - :ref:`Passive<flex-contact-passive>` :ref:`flex<deformable-flex>` contact stiffness is now weighted by rest-state
   surface quadrature (new ``mjModel.flexvert_weight0`` and ``mjModel.flexelem_weight0`` fields computed in
   :ref:`mj_setConst`, using dual boundary-triangle area on the surface with a volume fallback for 3D interior
   vertices/elements, and split evenly across multiple contacts from the same colliding pair). Previously, contact
   stiffness scaled uniformly with vertex count (shrinking with 3D mesh refinement and biasing forces toward denser
   triangulations). Existing models using passive flex contacts can change behavior.
+- Fixed box collision against 2D :ref:`flexes<deformable-flex>`. Previously, a box edge crossing a triangle edge
+  produced no contact, a box piercing a triangle could get a flipped normal, and triangle vertices near a box edge
+  produced phantom contacts. A box resting on or piercing a triangle now gets a multi-point contact patch. Existing
+  models with box--2D-flex contacts can change behavior.
+- :ref:`shear<flex-elasticity-shear>` now also sets the in-plane shear modulus of 2D :ref:`flexes<deformable-flex>`
+  which stretch, interpolated ones included, making their membrane orthotropic like woven cloth. The material axes are
+  given by the texture coordinates, or by the grid of an interpolated flex. Previously these flexes ignored
+  :at:`shear`: existing models which set it can change behavior, or fail to compile without texture coordinates.
+- Fixed the :ref:`shear<flex-elasticity-shear>` modulus of 1D flexes in a scaled :ref:`frame<frame-scale>`. Previously
+  it was not scaled with :ref:`young<flex-elasticity-young>`, so that twisting a rod was 4 times too soft at scale 2.
+- The compiler now warns about sliver triangles in 2D :ref:`flexes<deformable-flex>` which stretch. Below about 1
+  degree, the stiffness of a triangle is too ill-conditioned for single precision, so that forces on it are inaccurate.
 
 Rendering
 ^^^^^^^^^
@@ -29,6 +46,13 @@ Rendering
 - Desktop CMake builds and release archives now build ``mujoco_filament`` as a shared library
   (``libmujoco_filament.{so,dylib}``, ``mujoco_filament.{dll,lib}``) with ``MJRFAPI`` symbol exports in
   ``mjrfilament.h`` (define ``MJRF_STATIC`` when linking a static ``mujoco_filament`` library).
+- Added Kannala-Brandt :ref:`fisheye<body-camera-projection>` camera projection
+  :ref:`distortion<body-camera-distortion>` to the :doc:`MuJoCo Warp <mjwarp/index>`
+  :ref:`batch renderer <mjwBatchRendering>`.
+
+  .. image:: images/mjwarp/fisheye.png
+     :align: center
+     :width: 100%
 
 Python bindings
 ^^^^^^^^^^^^^^^

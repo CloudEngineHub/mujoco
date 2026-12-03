@@ -251,6 +251,25 @@ elem_attr = ' '.join(map(str, elems))  # <flexcomp dim="2" type="direct" point=.
     defaults to `"none"`** (zero elastic force on `dof="full"` cloth!) and
     `thickness` defaults to `-1` (error): set `"both"`/`"stretch"`/`"bend"` with
     `thickness > 0`.
+-   **Woven cloth (`shear`):** Woven fabric shears along its bias far more
+    easily than it stretches along its threads. On 2D flexes and interpolated
+    shells with `elastic2d="stretch"`/`"both"`, `<elasticity shear="G"/>` sets
+    the in-plane shear modulus alone (`0` = isotropic
+    `young / (2*(1 + poisson))`): stretching along the material axes and
+    bending stay isotropic. On interpolated shells, material axes follow the
+    boundary lattice faces; on non-interpolated 2D flexes, they come from
+    `texcoord` (first axis: `u` increasing at constant `v`), so they move with
+    the flex. `grid`/`square`/`disc` generate it (`grid`: first axis = its
+    `x`, including via `make_flex`); other types and `<flex>` must supply
+    `texcoord`. On non-interpolated 2D flexes, missing/degenerate `texcoord` or
+    stretching `yield` with `shear > 0` is a compile error.
+-   **Triangle quality:** Avoid sliver triangles from surface reconstructions:
+    the condition number of a triangle's stretching metric grows as
+    `1/angle^4` (and with `G_iso/G`). It exceeds what `float32` (`MJWarp`)
+    resolves (`1/eps = 8e6`) for every triangle below `~1 deg`, and for
+    elongated ones up to `~3 deg` (`~7 deg` at `shear = 0.01 * G_iso`). The
+    compiler warns about such triangles: forces on them are inaccurate in
+    `float32` and rollouts diverge from CPU. Remesh, e.g. with `TriWild`.
 -   **Interpolated shells (`trilinear`/`quadratic`, `dim="2"` or `"3"`):**
     `elastic2d != "none"` selects boundary-face shell mode and auto-pins
     interior nodes (`bunny_shell.xml`). **Standalone shells need
@@ -389,10 +408,11 @@ Attach remote ends to moving bodies (`model/flex/mechanisms/cantilever.xml`):
         slip threshold; `condim="1"` for frictionless; `condim` 4/6 stay
         passive as sliding-only; `discrete` + `Newton`/`CG`, `sleep`+`island`
         ok in C, `drape.xml`, `pinch.xml`).
-    -   *2D IPC (`<flag ipc="enable"/>`):* Experimental barrier 2D contact with
+    -   *1D/2D IPC (`<flag ipc="enable"/>`):* Experimental barrier contact for
+        `dim="2"` and positive-radius circular `dim="1"` flexes with
         isotropic lagged Coulomb sliding friction (`condim >= 3`, `1e-3` m/s
         slip threshold; `condim="1"` for frictionless; `discrete` +
-        `Newton`/`CG`; no `sleep`/`fwdinv`, `bag.xml`).
+        `Newton`/`CG`; no `sleep`/`fwdinv`, `bag.xml`, `knot.xml`).
 -   **`type="mesh"` vs. `type="gmsh"`:** `type="mesh"` loads surface triangles
     (`dim="2"` XML default; **Python `make_flex` defaults `dim=3`**, pass `2`!).
     `dim="3"` connects faces to `origin` (star-convex; **omitting `origin`
@@ -505,7 +525,7 @@ Tracks A and B run on **`MJWarp` (`mujoco_warp`, `impl='warp'`)** in `float32`
 ## 9. Reference Models ([`model/flex/`](../../../model/flex/))
 
 -   **1D rods & mechanisms:** `cable.xml`, `coil.xml`, `curved_rods.xml`,
-    `belt.xml`, `pulley.xml`, `mechanisms/cantilever.xml`,
+    `knot.xml` (`ipc`), `belt.xml`, `pulley.xml`, `mechanisms/cantilever.xml`,
     `mechanisms/slidercrank.xml`, `mechanisms/dipper.xml`.
 -   **2D cloth & shells:** `drape.xml` (`passive="true"`), `pinch.xml` (`efc`
     vs. `passive="true"`), `poncho*.xml`,
