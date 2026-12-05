@@ -14,6 +14,14 @@ Engine
 
 Deformables
 ^^^^^^^^^^^
+- Added 1:1 hardware-scale IPC connector examples: ``model/flex/osfp.xml`` (OSFP-800G transceiver with spring-steel side
+  latches and pull-tab cam release), ``model/flex/usbc.xml`` (USB-IF Type-C), and ``model/flex/rj45.xml`` (RJ45 Ethernet
+  with cantilevered bending latch and thumb release).
+- Interpolated :ref:`flexes<deformable-flex>` (``dof="trilinear"`` and ``dof="quadratic"``, both volume and shell
+  modes, ``dim="2"`` surface meshes and ``dim="3"`` tetrahedral meshes via their boundary shell) can now use the
+  experimental :ref:`IPC<option-flag-ipc>` contact mode (``<flag ipc="enable"/>``), enabling intersection-free contact
+  and lagged Coulomb friction for deformable and almost-rigid concave geometries without convex decomposition or SDFs.
+  Lattice nodes may ride static bodies or slide-only articulated chains.
 - 1D :ref:`flexes<deformable-flex>` (ropes, cables) can now use the experimental :ref:`IPC<option-flag-ipc>` contact
   mode (``<flag ipc="enable"/>``), keeping positive-radius circular 1D flexes intersection-free when tying knots or
   under fast impact. Supported pairs use physical-radius standoffs (1D self-contact, 1D-1D, 1D-2D cloth, and static
@@ -37,6 +45,9 @@ Deformables
   it was not scaled with :ref:`young<flex-elasticity-young>`, so that twisting a rod was 4 times too soft at scale 2.
 - The compiler now warns about sliver triangles in 2D :ref:`flexes<deformable-flex>` which stretch. Below about 1
   degree, the stiffness of a triangle is too ill-conditioned for single precision, so that forces on it are inaccurate.
+- Fixed a crash when compiling an interpolated :ref:`flex<deformable-flex>` whose vertices are given in a single body.
+- Fixed a load error ("flexedge_J_rownnz too small") for a rigid :ref:`flex<deformable-flex>` with edge stiffness or
+  damping on a moving body.
 
 Rendering
 ^^^^^^^^^
@@ -58,6 +69,11 @@ Rendering
   mirrors displaced their reflections, and a thin geom flush against a mirror's back could appear in the reflection
   once the camera was far enough away. Geoms entirely behind a mirror are now also hidden from its reflection.
 
+Studio
+^^^^^^
+- Expanded the features of the Studio console UI to include widgets for text/topic filtering, line wrapping,
+  auto-scroll control, warning/error navigation, and more.
+
 Python bindings
 ^^^^^^^^^^^^^^^
 - Decoupled ``mujoco._render_filament`` from ``mujoco.studio._studio`` into a standalone extension module linked against
@@ -71,6 +87,14 @@ OpenUSD
   and lens distortion coefficients.
 - The USD decoder now imports ``UsdGeomCamera`` prims as cameras, including their aperture offsets and ``MjcCameraAPI``
   attributes.
+
+Bug fixes
+^^^^^^^^^
+- Fixed NaN accelerations and a spurious ill-conditioning warning under the discrete integrator with
+  :ref:`tolerance<option-tolerance>` set to 0.
+- Fixed crashes in sensors: the :ref:`tactile<sensor-tactile>` sensor aborted on contact with an SDF geom without a
+  plugin (it now uses the mesh octree) or a height field (now skipped), and the :ref:`touch<sensor-touch>` sensor
+  aborted on a mesh site.
 
 Version 4.1.0 (December 1, 2026)
 --------------------------------
