@@ -5383,6 +5383,9 @@ def _JTDACJ_sparse(
 
 
 def _jtdaj_groups_per_world(nworld: int, max_groups: int, kernel: wp.Kernel, min_groups: int = 1) -> int:
+  # CPU occupancy is (1, 1); keep group count independent of nworld for deterministic reduction order.
+  if not wp.get_device().is_cuda:
+    return min_groups
   # Per-world work is sized for capacity and often idle, so cap groups at a few resident waves.
   block_size, min_grid_size = wp.get_suggested_block_size(kernel)
   device_warps = max(1, block_size * min_grid_size // _JTDAJ_THREADS_PER_GROUP)
@@ -5392,7 +5395,7 @@ def _jtdaj_groups_per_world(nworld: int, max_groups: int, kernel: wp.Kernel, min
 def _update_mgrad_cg(m: types.Model, d: types.Data, ctx: SolverContext):
   """Computes Mgrad = M^-1 grad for CG (accounting for discrete effective metric)."""
   if m.opt.integrator == types.IntegratorType.DISCRETE:
-    if m.nefmK > 0 or m.nflexrodhinge > 0 or m.efm0_active or (m.opt.enableflags & types.EnableBit.SLEEP):
+    if m.nefmK > 0 or m.nflexrodhinge > 0 or (m.opt.enableflags & types.EnableBit.SLEEP):
       derivative.eff_prec(
         m,
         d,

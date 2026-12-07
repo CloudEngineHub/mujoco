@@ -1675,17 +1675,23 @@ TEST_F(IpcTest, NativeRowsKeptForUnsupportedGeoms) {
 
 // mj_effMulAdd's measured stack use stays within mj_effMulAddScratch on both
 // matrix-free fallback paths: a bending-only 2D flex and a 3D trilinear
-// interpolated flex parented to a hinged body, neither assembled into efm_K
+// interpolated flex, each parented to a hinged body so neither assembles into
+// efm_K.
 TEST_F(IpcTest, MulAddScratchBounds) {
   static constexpr char kBendStretch[] = R"(
   <mujoco>
     <option integrator="discrete" solver="CG" timestep=".002"/>
     <worldbody>
-      <flexcomp name="sheet" type="grid" dim="2" count="4 4 1"
-                spacing=".05 .05 1" radius=".005" mass=".1">
-        <contact selfcollide="none"/>
-        <elasticity young="1e4" thickness="1e-2" elastic2d="bend"/>
-      </flexcomp>
+      <body name="root" pos="0 0 .5">
+        <joint type="hinge"/>
+        <geom type="sphere" size=".02" mass=".1"/>
+        <flexcomp name="sheet" type="grid" dim="2" count="4 4 1"
+                  spacing=".05 .05 1" radius=".005" mass=".1">
+          <contact selfcollide="none"/>
+          <elasticity young="1e4" thickness="1e-2" elastic2d="bend"/>
+          <pin id="0"/>
+        </flexcomp>
+      </body>
     </worldbody>
   </mujoco>
   )";
@@ -4640,6 +4646,189 @@ TEST_F(IpcTest, PinnedFlexWithFreeBodyMatchesDiscreteGyro) {
   mj_deleteData(df);
   mj_deleteModel(mr);
   mj_deleteModel(mf);
+}
+
+// Flex-on-flex sliding across shared triangle edges/vertices: seam
+// deduplication keeps normal-force ripple bounded and penetration-free without
+// warnings.
+TEST_F(IpcTest, SeamDeduplicationSmoothSliding) {
+  static constexpr char kXml[] = R"(
+    <mujoco>
+      <option timestep="0.002" integrator="discrete" solver="Newton"
+              iterations="200" tolerance="1e-8">
+        <flag ipc="enable"/>
+      </option>
+      <worldbody>
+        <flexcomp name="bed" type="grid" count="12 6 1" spacing="0.04 0.04 0.04"
+                  pos="0 0 0" dim="2" radius="0.001" rigid="true">
+          <contact condim="3" friction="0.2" selfcollide="none"/>
+        </flexcomp>
+        <flexcomp name="pad" type="grid" count="4 4 1" spacing="0.02 0.02 0.02"
+                  pos="-0.12 0 0.003" dim="2" mass="0.2" radius="0.001">
+          <elasticity young="1e5" poisson="0.3" damping="0.02"/>
+          <contact condim="3" friction="0.2" selfcollide="none"/>
+        </flexcomp>
+      </worldbody>
+    </mujoco>
+  )";
+  mjModel* m = Load(kXml);
+  ASSERT_THAT(m, NotNull());
+  mjData* d = mj_makeData(m);
+  for (int i = 0; i < m->nv; i += 3) {
+    d->qvel[i] = 0.5;
+  }
+
+  constexpr int kSteps = 200;
+  constexpr int kWarmup = 40;
+  double sum_fz = 0;
+  double sum_fz2 = 0;
+  int nsample = 0;
+  int pad_v0 = m->flex_vertadr[1];
+  int pad_nv = m->flex_vertnum[1];
+  for (int s = 0; s < kSteps; s++) {
+    mj_step(m, d);
+    for (int v = 0; v < pad_nv; v++) {
+      EXPECT_GT(d->flexvert_xpos[3 * (pad_v0 + v) + 2], 0.0);
+    }
+    if (s >= kWarmup) {
+      double fz = 0;
+      for (int i = 2; i < m->nv; i += 3) {
+        fz += d->qfrc_constraint[i];
+      }
+      sum_fz += fz;
+      sum_fz2 += fz * fz;
+      nsample++;
+    }
+  }
+  double mean_fz = sum_fz / nsample;
+  double rms_fz =
+      std::sqrt(std::max(0.0, sum_fz2 / nsample - mean_fz * mean_fz));
+  EXPECT_NEAR(mean_fz, 0.2 * 9.81, MjTol(0.05, 0.1));
+  EXPECT_LT(rms_fz, 0.15);
+  for (int w = 0; w < mjNWARNING; w++) {
+    EXPECT_EQ(d->warning[w].number, 0) << "warning " << w;
+  }
+
+  mj_deleteData(d);
+  mj_deleteModel(m);
+}
+
+// IPC partitions work across ADVANCE, POSITION/POS_COLLISION (COL_BROAD and
+// COL_NARROW), and CONSTRAINT while counting CONSTRAINT and ADVANCE once per
+// step for both flex (nfd > 0) and rigid-only (nfd == 0) models, as well as
+// standalone mj_forward calls.
+TEST_F(IpcTest, IpcTimerAttribution) {
+  static mjtNum mock_clock = 0;
+  mock_clock = 0;
+  struct ScopedTimer {
+    mjfTime prev;
+    ScopedTimer() : prev(mjcb_time) {
+      mjcb_time = []() -> mjtNum {
+        mock_clock += 1;
+        return mock_clock;
+      };
+    }
+    ~ScopedTimer() { mjcb_time = prev; }
+  } scoped_timer;
+
+  constexpr char kFlexIpc[] = R"(
+    <mujoco>
+      <option timestep="0.002" integrator="discrete" solver="Newton">
+        <flag ipc="enable"/>
+      </option>
+      <worldbody>
+        <geom type="plane" size="2 2 0.1"/>
+        <flexcomp name="cloth" type="grid" dim="2" count="2 2 1"
+                  spacing="0.05 0.05 0.05" pos="0 0 0.002" radius="0.002"
+                  mass="0.1">
+          <elasticity young="1e4" poisson="0.2" thickness="2e-3"
+                      elastic2d="both" damping="1e-3"/>
+        </flexcomp>
+      </worldbody>
+    </mujoco>
+  )";
+  mjModel* mf = Load(kFlexIpc);
+  ASSERT_THAT(mf, NotNull());
+  mjData* df = mj_makeData(mf);
+
+  // standalone mj_forward must record a non-zero CONSTRAINT count alongside
+  // mj_fwdAcceleration's duration even when ipcSkipConstraint skips the solve
+  mj_forward(mf, df);
+  EXPECT_EQ(df->timer[mjTIMER_CONSTRAINT].number, 1);
+  EXPECT_GT(df->timer[mjTIMER_CONSTRAINT].duration, 0);
+
+  for (int i = 0; i < mjNTIMER; i++) {
+    df->timer[i].duration = 0;
+    df->timer[i].number = 0;
+  }
+  constexpr int kSteps = 3;
+  for (int s = 0; s < kSteps; s++) {
+    mj_step(mf, df);
+  }
+  EXPECT_EQ(df->timer[mjTIMER_STEP].number, kSteps);
+  EXPECT_EQ(df->timer[mjTIMER_POSITION].number, kSteps);
+  EXPECT_EQ(df->timer[mjTIMER_POS_COLLISION].number, kSteps);
+  EXPECT_EQ(df->timer[mjTIMER_COL_BROAD].number, kSteps);
+  EXPECT_EQ(df->timer[mjTIMER_COL_NARROW].number, kSteps);
+  EXPECT_EQ(df->timer[mjTIMER_CONSTRAINT].number, kSteps);
+  EXPECT_EQ(df->timer[mjTIMER_ADVANCE].number, kSteps);
+
+  EXPECT_GT(df->timer[mjTIMER_ADVANCE].duration, 0);
+  EXPECT_GT(df->timer[mjTIMER_CONSTRAINT].duration, 0);
+  // mj_collision + IPC candidate/CCD sweeps each add ticks to broad & narrow
+  EXPECT_GT(df->timer[mjTIMER_COL_BROAD].duration, kSteps);
+  EXPECT_GT(df->timer[mjTIMER_COL_NARROW].duration, kSteps);
+
+  mjtNum sum_top = df->timer[mjTIMER_POSITION].duration +
+                   df->timer[mjTIMER_VELOCITY].duration +
+                   df->timer[mjTIMER_ACTUATION].duration +
+                   df->timer[mjTIMER_CONSTRAINT].duration +
+                   df->timer[mjTIMER_ADVANCE].duration;
+  EXPECT_GE(df->timer[mjTIMER_STEP].duration, sum_top);
+
+  mjtNum sum_pos = df->timer[mjTIMER_POS_KINEMATICS].duration +
+                   df->timer[mjTIMER_POS_INERTIA].duration +
+                   df->timer[mjTIMER_POS_COLLISION].duration +
+                   df->timer[mjTIMER_POS_MAKE].duration +
+                   df->timer[mjTIMER_POS_PROJECT].duration;
+  EXPECT_GE(df->timer[mjTIMER_POSITION].duration, sum_pos);
+
+  mjtNum sum_col = df->timer[mjTIMER_COL_BROAD].duration +
+                   df->timer[mjTIMER_COL_NARROW].duration;
+  EXPECT_GE(df->timer[mjTIMER_POS_COLLISION].duration, sum_col);
+
+  mj_deleteData(df);
+  mj_deleteModel(mf);
+
+  // rigid-only model with mjENBL_IPC (nfd == 0): fwdConstraintStage and mj_ipc
+  // both call mj_fwdConstraint, yet CONSTRAINT.number must stay 1 per step
+  constexpr char kRigidIpc[] = R"(
+    <mujoco>
+      <option timestep="0.005" integrator="discrete" solver="Newton">
+        <flag ipc="enable"/>
+      </option>
+      <worldbody>
+        <geom type="plane" size="2 2 0.1"/>
+        <body pos="0 0 0.05">
+          <freejoint/>
+          <geom type="sphere" size="0.05" mass="1"/>
+        </body>
+      </worldbody>
+    </mujoco>
+  )";
+  mjModel* mr = Load(kRigidIpc);
+  ASSERT_THAT(mr, NotNull());
+  mjData* dr = mj_makeData(mr);
+  for (int s = 0; s < kSteps; s++) {
+    mj_step(mr, dr);
+  }
+  EXPECT_EQ(dr->timer[mjTIMER_CONSTRAINT].number, kSteps);
+  EXPECT_EQ(dr->timer[mjTIMER_ADVANCE].number, kSteps);
+  EXPECT_GT(dr->timer[mjTIMER_CONSTRAINT].duration, 0);
+  EXPECT_GT(dr->timer[mjTIMER_ADVANCE].duration, 0);
+
+  mj_deleteData(dr);
+  mj_deleteModel(mr);
 }
 
 }  // namespace

@@ -136,6 +136,7 @@ void mj_fwdPosition(const mjModel* m, mjData* d) {
 
   // clear position-dependent flags for lazy evaluation
   d->flg_energypos = 0;
+  d->flg_energyvel = 0;  // kinetic energy depends on M, e_kinetic is a position-stage sensor
 
   TM_START;
   mj_fwdKinematics(m, d);
@@ -174,7 +175,9 @@ void mj_fwdPosition(const mjModel* m, mjData* d) {
   // implicit effective metric Mtilde = M + K: build (or deactivate) for this step. Arena
   // lifetime and skip semantics mirror the constraint data: built once per position stage,
   // value-refreshed in the velocity stage, consumed downstream.
+  TM_RESTART;
   mj_effBuild(m, d, mj_isMetric(m), /*flg_factor=*/1);
+  TM_ADD(mjTIMER_POS_INERTIA);
 
   TM_END1(mjTIMER_POSITION);
 }
@@ -363,6 +366,31 @@ static mjtNum slewLimit(mjtNum u, mjtNum u_prev, mjtNum slew_s, mjtNum dt,
 }
 
 
+// add actuator-level gravity compensation to qfrc_actuator, clamp to joint-level limits
+static void actGravcomp(const mjModel* m, mjData* d) {
+  // actuator-level gravity compensation
+  if (m->flg_gravcomp && !mjDISABLED(mjDSBL_GRAVITY) && mju_norm3(m->opt.gravity)) {
+    // number of dofs for each joint type: {mjJNT_FREE, mjJNT_BALL, mjJNT_SLIDE, mjJNT_HINGE}
+    static const int jnt_dofnum[4] = {6, 3, 1, 1};
+    int njnt = m->njnt;
+    for (int i=0; i < njnt; i++) {
+      // skip if gravcomp added as passive force
+      if (!m->jnt_actgravcomp[i]) {
+        continue;
+      }
+
+      // add gravcomp force
+      int dofnum = jnt_dofnum[m->jnt_type[i]];
+      int dofadr = m->jnt_dofadr[i];
+      mju_addTo(d->qfrc_actuator + dofadr, d->qfrc_gravcomp + dofadr, dofnum);
+    }
+  }
+
+  // clamp qfrc_actuator to joint-level actuator force limits
+  clampVec(d->qfrc_actuator, m->jnt_actfrcrange, m->jnt_actfrclimited, m->njnt, m->jnt_dofadr);
+}
+
+
 // (qpos, qvel, ctrl, act) => (qfrc_actuator, actuator_force, act_dot)
 void mj_fwdActuation(const mjModel* m, mjData* d) {
   TM_START;
@@ -378,6 +406,11 @@ void mj_fwdActuation(const mjModel* m, mjData* d) {
   // disabled or no actuation: return
   if (nactuator == 0 || mjDISABLED(mjDSBL_ACTUATION)) {
     mju_zero(d->qfrc_actuator, nv);
+
+    // actuator-level gravity compensation applies without actuators
+    if (!mjDISABLED(mjDSBL_ACTUATION)) {
+      actGravcomp(m, d);
+    }
     TM_END(mjTIMER_ACTUATION);
     return;
   }
@@ -984,26 +1017,8 @@ void mj_fwdActuation(const mjModel* m, mjData* d) {
   mju_mulMatTVecSparse(d->qfrc_actuator, d->actuator_moment, force, nout, nv,
                        d->moment_rownnz, d->moment_rowadr, d->moment_colind);
 
-  // actuator-level gravity compensation
-  if (m->flg_gravcomp && !mjDISABLED(mjDSBL_GRAVITY) && mju_norm3(m->opt.gravity)) {
-    // number of dofs for each joint type: {mjJNT_FREE, mjJNT_BALL, mjJNT_SLIDE, mjJNT_HINGE}
-    static const int jnt_dofnum[4] = {6, 3, 1, 1};
-    int njnt = m->njnt;
-    for (int i=0; i < njnt; i++) {
-      // skip if gravcomp added as passive force
-      if (!m->jnt_actgravcomp[i]) {
-        continue;
-      }
-
-      // add gravcomp force
-      int dofnum = jnt_dofnum[m->jnt_type[i]];
-      int dofadr = m->jnt_dofadr[i];
-      mju_addTo(d->qfrc_actuator + dofadr, d->qfrc_gravcomp + dofadr, dofnum);
-    }
-  }
-
-  // clamp qfrc_actuator to joint-level actuator force limits
-  clampVec(d->qfrc_actuator, m->jnt_actfrcrange, m->jnt_actfrclimited, m->njnt, m->jnt_dofadr);
+  // actuator-level gravity compensation, clamp to joint-level actuator force limits
+  actGravcomp(m, d);
 
   mj_freeStack(d);
   TM_END(mjTIMER_ACTUATION);
@@ -2624,9 +2639,27 @@ static void fwdConstraintStage(const mjModel* m, mjData* d) {
   if (ipcSkipConstraint(m)) {
     mju_copy(d->qacc, d->qacc_smooth, m->nv);
     mju_zeroInt(d->solver_niter, mjNISLAND);
+    d->timer[mjTIMER_CONSTRAINT].number++;
   } else {
     mj_fwdConstraint(m, d);
   }
+}
+
+
+// effective actuation, deferred discrete constraint prep, and smooth acceleration
+static void fwdMetricAcc(const mjModel* m, mjData* d, int flg_diag) {
+  TM_START;
+  mj_effActuation(m, d, /*flg_factor=*/1);
+  TM_ADD(mjTIMER_ACTUATION);
+
+  // timed with the constraint stage, whose count is incremented by every caller
+  TM_RESTART;
+  if (mj_isMetric(m)) {
+    mj_regularizeConstraint(m, d, /*flg_AR=*/1, flg_diag);
+    mj_referenceConstraint(m, d);
+  }
+  mj_fwdAcceleration(m, d);
+  TM_ADD(mjTIMER_CONSTRAINT);
 }
 
 
@@ -2673,12 +2706,7 @@ void mj_forwardSkip(const mjModel* m, mjData* d, int skipstage, int skipsensor) 
   }
 
   mj_fwdActuation(m, d);
-  mj_effActuation(m, d, /*flg_factor=*/1);
-  if (mj_isMetric(m)) {
-    mj_regularizeConstraint(m, d, /*flg_AR=*/1, /*flg_diag=*/skipstage >= mjSTAGE_POS);
-    mj_referenceConstraint(m, d);
-  }
-  mj_fwdAcceleration(m, d);
+  fwdMetricAcc(m, d, /*flg_diag=*/skipstage >= mjSTAGE_POS);
   fwdConstraintStage(m, d);
   if (!skipsensor) {
     d->flg_rnepost = 0;  // clear flag for lazy evaluation
@@ -2781,12 +2809,7 @@ void mj_step1(const mjModel* m, mjData* d) {
 void mj_step2(const mjModel* m, mjData* d) {
   TM_START;
   mj_fwdActuation(m, d);
-  mj_effActuation(m, d, /*flg_factor=*/1);
-  if (mj_isMetric(m)) {
-    mj_regularizeConstraint(m, d, /*flg_AR=*/1, /*flg_diag=*/1);
-    mj_referenceConstraint(m, d);
-  }
-  mj_fwdAcceleration(m, d);
+  fwdMetricAcc(m, d, /*flg_diag=*/1);
   fwdConstraintStage(m, d);
   d->flg_rnepost = 0;  // clear flag for lazy evaluation
   mj_sensorAcc(m, d);

@@ -5,6 +5,18 @@ Changelog
 Upcoming Version (not yet released)
 -----------------------------------
 
+.. admonition:: Breaking API changes
+   :class: attention
+
+   - Removed the compile-time constant bending factor fields from ``mjModel`` (``nefm0dof``, ``nefm0L``,
+     ``efm0_dofid``, ``efm0_L_rownnz``, ``efm0_L_rowadr``, ``efm0_L_colind``, ``efm0_L``) and the corresponding
+     MuJoCo Warp fields. Bending-only 2D flexes under the ``discrete`` integrator now assemble into the standard
+     per-step ``efm_K`` CSR matrix under both ``Newton`` and ``CG``, speeding up discrete ``CG`` on bending-only
+     2D cloth by ~1.8x--2.1x.
+
+     **Migration:** Remove any direct reads of ``mjModel.efm0_*`` or ``nefm0*``; use the standard ``mjData.efm_K_*``
+     effective-metric fields instead.
+
 Engine
 ^^^^^^
 - Added the :ref:`primalnoslip<option-flag-primalnoslip>` enable flag (:ref:`mjENBL_PRIMALNOSLIP<mjtEnableBit>`), which
@@ -25,6 +37,9 @@ Engine
   across multiple kinematic branches or trees now warns that cross-branch inertia coupling is not modeled.
 - Nonzero :ref:`actuator armature<actuator-general-armature>` on a geom-wrapping spatial tendon now raises a named
   compile error instead of failing with a generic engine error during compilation.
+- Added 4-wide SoA convex hull edge block fields to :ref:`mjModel` (``nmeshhullvert``, ``nmeshhullblk``,
+  ``mesh_hullvertadr``, ``mesh_hullblk``, ``mesh_hulledge_vert``, ``mesh_hulledge_id``) for meshes with at least
+  10 vertices.
 
 Deformables
 ^^^^^^^^^^^
@@ -119,6 +134,10 @@ Bug fixes
 - Fixed the elliptic cone friction solver used by PGS and :ref:`noslip<option-noslip_iterations>` returning forces far
   outside the friction cone for badly scaled contacts, e.g. :at:`condim` 6 with small rolling friction. The solver now
   uses a better-conditioned Newton step and a relative convergence tolerance.
+- Fixed actuator-level gravity compensation (:ref:`actuatorgravcomp<body-joint-actuatorgravcomp>`) in models without
+  actuators. Previously the compensating force was dropped and the body fell under gravity.
+- Fixed the :ref:`e_kinetic<sensor-e_kinetic>` sensor with ``<flag energy="enable"/>``: it returned the kinetic energy
+  of the previous :ref:`mj_forward` or :ref:`mj_inverse` call.
 
 Version 4.1.0 (December 1, 2026)
 --------------------------------

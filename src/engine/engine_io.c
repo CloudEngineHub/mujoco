@@ -2658,6 +2658,8 @@ static const char* validateBvh(const mjModel* m) {
 
 // validate the convex hull graphs and the octrees of the meshes
 static const char* validateMeshes(const mjModel* m) {
+  // hull blocks are packed back-to-back in mesh and vertex order, so checking all of them is linear
+  mjtSize nextblk = 0;
   for (int i=0; i < m->nmesh; i++) {
     // graph: numvert, numface, vert_edgeadr(numvert), vert_globalid(numvert),
     //        edge_localid(numvert+3*numface), face_globalid(3*numface)
@@ -2705,6 +2707,33 @@ static const char* validateMeshes(const mjModel* m) {
           return "Invalid model: mesh_extrema out of bounds.";
         }
       }
+
+      // 4-wide SoA hull edge blocks
+      mjtSize hvadr = m->mesh_hullvertadr[i];
+      if (hvadr >= 0) {
+        if (!validRange(hvadr, numvert, m->nmeshhullvert)) {
+          return "Invalid model: mesh_hullblk out of bounds.";
+        }
+        const int* hullblk = m->mesh_hullblk + 2*hvadr;
+        for (mjtSize j=0; j < numvert; j++) {
+          int b0 = hullblk[2*j];
+          int b1 = hullblk[2*j+1];
+          if (b0 != nextblk || b1 < b0 || b1 > m->nmeshhullblk) {
+            return "Invalid model: mesh_hullblk out of bounds.";
+          }
+          nextblk = b1;
+          for (int b=b0; b < b1; b++) {
+            const int* ids = m->mesh_hulledge_id + 4*(mjtSize)b;
+            for (int k=0; k < 4; k++) {
+              if (ids[k] < 0 || ids[k] >= numvert) {
+                return "Invalid model: mesh_hulledge_id out of bounds.";
+              }
+            }
+          }
+        }
+      }
+    } else if (m->mesh_hullvertadr[i] != -1) {
+      return "Invalid model: mesh_hullvertadr of a mesh without graph is not -1.";
     }
 
     // octree: the root is read without checking the number of nodes; a node is a leaf or has
@@ -2881,6 +2910,7 @@ const char* mj_validateReferences(const mjModel* m) {
   X(mesh_faceadr,       nmesh,          nmeshface     , m->mesh_facenum        ) \
   X(mesh_bvhadr,        nmesh,          nbvh          , m->mesh_bvhnum         ) \
   X(mesh_graphadr,      nmesh,          nmeshgraph    , 0                      ) \
+  X(mesh_hullvertadr,   nmesh,          nmeshhullvert , 0                      ) \
   X(mesh_polyadr,       nmesh,          nmeshpoly     , m->mesh_polynum        ) \
   X(mesh_polyvertadr,   nmeshpoly,      nmeshpolyvert , m->mesh_polyvertnum    ) \
   X(mesh_polymapadr,    nmeshvert,      nmeshpolymap  , m->mesh_polymapnum     ) \
@@ -3047,7 +3077,6 @@ const char* mj_validateReferences(const mjModel* m) {
   VALIDATE_SPARSE(B,          m->nbody,       m->nv,       m->nB,     1);
   VALIDATE_SPARSE(ten_J,      m->ntendon,     m->nv,       m->nJten,  0);
   VALIDATE_SPARSE(flexedge_J, m->nflexedge,   m->nv,       m->nJfe,   1);
-  VALIDATE_SPARSE(efm0_L,     m->nefm0dof,    m->nefm0dof, m->nefm0L, 1);
   #undef VALIDATE_SPARSE
 
   // special logic that doesn't fit in the macro:
@@ -3182,11 +3211,6 @@ const char* mj_validateReferences(const mjModel* m) {
   for (int i=0; i < m->nD; i++) {
     if (m->mapM2D[i] < -1 || m->mapM2D[i] >= m->nC) {
       return "Invalid model: mapM2D out of bounds.";
-    }
-  }
-  for (int i=0; i < m->nefm0dof; i++) {
-    if (m->efm0_dofid[i] < 0 || m->efm0_dofid[i] >= m->nv) {
-      return "Invalid model: efm0_dofid out of bounds.";
     }
   }
   for (int i=0; i < m->nefmCvert; i++) {
