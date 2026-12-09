@@ -87,11 +87,7 @@ class SkillClaimsTest(absltest.TestCase):
           self.assertGreater(float(data.xpos[model.body('slider').id, 0]), 0.35)
           twist = float(data.joint('cable_twist').qpos[0])
           self.assertBetween(twist, 0.8, 3.0)
-        elif (
-            'model="soft_and_plastic"' in xml
-            and mujoco.MJTNUM_DTYPE != np.float32
-        ):
-          # 3D dof="full" yield onset overflows R*R in float32 (gramDet3D).
+        elif 'model="soft_and_plastic"' in xml:
           mujoco.mj_step(model, data, 150)
           self.assertGreater(float(np.max(np.abs(data.plastic))), 0.0)
         else:
@@ -525,7 +521,7 @@ class SkillClaimsTest(absltest.TestCase):
     self.assertGreaterEqual(cg_below_cap, 0.99)
     self.assertAlmostEqual(z_newton, z_cg, delta=1e-3)
 
-  def test_staggered_plate_beats_grid_bias_within_5pct_kirchhoff(self):
+  def test_grid_and_staggered_plates_match_kirchhoff(self):
     if mujoco.MJTNUM_DTYPE == np.float32:
       self.skipTest('Sub-millimeter Kirchhoff plate test requires float64.')
     a, t, e_mod, nu, q = 0.24, 0.003, 1.8e8, 0.30, 5.0
@@ -575,7 +571,7 @@ class SkillClaimsTest(absltest.TestCase):
         f'type="grid" count="17 17 1" spacing="{sp} {sp} {sp}"',
         '<pin gridrange="0 0 16 0 0 16 16 16 0 0 0 16 16 0 16 16"/>',
     )
-    self.assertLess(grid_err, -0.35)
+    self.assertLessEqual(abs(grid_err), 0.10)
 
     py_blocks = _fenced_blocks('python')
     stagger_code = next(c for c in py_blocks if 'point_attr' in c)

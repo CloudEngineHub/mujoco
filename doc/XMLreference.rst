@@ -866,7 +866,9 @@ from its default.
    :ref:`noslip_tolerance<option-noslip_tolerance>` is the threshold on the change of the shift on active friction
    dimensions between passes; and :ref:`iterations<option-iterations>` caps the total solver iterations over all passes.
    Sliding contacts are part of the loop: with elliptic cones their normal force no longer depends on
-   :ref:`impratio<option-impratio>`, and with pyramidal cones the dependence is reduced rather than removed.
+   :ref:`impratio<option-impratio>`, and with pyramidal cones the dependence is reduced rather than removed. Convergence
+   of the passes is not reported: ``mjData.solver`` holds the statistics of the inner solves only, so check the residual
+   slip when choosing the number of passes.
 
    The flag is off by default because the default NoSlip holds some constraints better:
 
@@ -3076,6 +3078,13 @@ helps clarify the role of bodies and geoms in MuJoCo.
    geoms and is ignored for meshes. Surface inertia for meshes can be specified by setting the
    :ref:`asset/mesh/inertia<asset-mesh-inertia>` attribute to :at-val:`"shell"`.
 
+.. _body-geom-solmix:
+
+:at:`solmix`: :at-val:`real`
+   Removed in MuJoCo 4.1.0. This attribute is still accepted for backwards compatibility but is ignored and is not
+   saved. It will be removed in a future release. Equal-priority contacts now combine :at:`solref` and :at:`solimp`
+   according to the global :ref:`option/solmix <option-solmix>` attribute.
+
 .. _body-geom-solref:
 
 .. _body-geom-solimp:
@@ -4067,6 +4076,7 @@ saving the XML:
 .. _flexcomp-contact-condim:
 .. _flexcomp-contact-priority:
 .. _flexcomp-contact-friction:
+.. _flexcomp-contact-solmix:
 .. _flexcomp-contact-solref:
 .. _flexcomp-contact-solimp:
 .. _flexcomp-contact-margin:
@@ -4075,7 +4085,7 @@ saving the XML:
 
 .. |body/flexcomp/contact attrib list| replace::
    :at:`internal`, :at:`selfcollide`, :at:`activelayers`, :at:`contype`, :at:`conaffinity`, :at:`condim`,
-   :at:`priority`, :at:`friction`, :at:`solimp`, :at:`margin`, :at:`gap`
+   :at:`priority`, :at:`friction`, :at:`solmix`, :at:`solimp`, :at:`margin`, :at:`gap`
 
 |body/flexcomp/contact attrib list|
    Same as in :ref:`flex/contact<flex-contact>`. All attributes are passed through to the automatically-generated flex.
@@ -4688,9 +4698,14 @@ For 3D flexes, the stretching energy density is :math:`\mu \, \textrm{tr}(\varep
 :math:`E` and :ref:`poisson<flex-elasticity-poisson>` :math:`\nu`. For 2D flexes (shells of
 :ref:`thickness<flex-elasticity-thickness>` :math:`t`), the stretching (membrane) energy per unit area is :math:`t` times
 the same density with the plane-stress parameter :math:`\lambda^* = E \nu / (1 - \nu^2)` instead of :math:`\lambda`.
-The bending energy of 2D flexes is a discrete hinge model for flat references, normalized so that bending a flat sheet
-into a cylinder of curvature :math:`\kappa` stores the Kirchhoff plate energy :math:`D \kappa^2 / 2` per unit area, with
-bending rigidity :math:`D = E t^3 / (12 (1 - \nu^2))`. Poisson's ratio enters the bending energy only through :math:`D`.
+The bending energy of 2D flexes uses an area-weighted Crouzeix-Raviart (:math:`CR_1`) triangle bending model
+(`Quaglino, 2012 <https://doi.org/10.53846/goediss-2533>`__, Section 4.1.3) measured from each interior edge's rest
+dihedral angle :math:`\theta_{0,e}`. It is exact for arbitrary curved rest meshes (zero rest force, including sharp
+creases) and for constant-curvature deformations on flat grids: bending a flat sheet into a cylinder of curvature
+:math:`\kappa` stores the Kirchhoff plate energy :math:`D \kappa^2 / 2` per unit area, with bending rigidity
+:math:`D = E t^3 / (12 (1 - \nu^2))`, and couples orthogonal curvatures through Poisson's ratio :math:`\nu`
+(anticlastic bending, twist, and spherical bending). Bending damping proportional to
+:ref:`damping<flex-elasticity-damping>` is frame-indifferent.
 
 **1D flexes** are `discrete elastic rods <https://www.cs.columbia.edu/cg/pdfs/143-rods.pdf>`__ with bending and torsion
 and cross-section given by :ref:`section<flex-elasticity-section>` (see :ref:`Rods <CRod>` for details):
@@ -4838,8 +4853,10 @@ for elastic damping, except for 1D flexes with zero :ref:`damping<flex-elasticit
    radial return mapping. If the bending (second) threshold is positive, which requires a non-interpolated 2D flex (a
    compiler error otherwise), for shells with bending enabled (:ref:`elastic2d<flex-elasticity-elastic2d>` **bend** or
    **both**), each interior hinge's outer-fiber bending strain :math:`\frac{t}{2} |\Delta\kappa_e| \le \varepsilon_y` is
-   bounded via return mapping in dihedral angle space (assuming an initially flat rest configuration). For example,
-   ``yield="0 0.001"`` makes a shell yield in bending while its stretching remains elastic. 1D flexes do not support
+   bounded via return mapping directly in wrapped dihedral-angle space (supporting both flat and curved rest
+   configurations), where :math:`\Delta\kappa_e = \frac{\ell_{0,e}}{A_1 + A_2} \Delta\theta_e` maps the elastic dihedral
+   change across rest edge length :math:`\ell_{0,e}` and adjacent triangle areas :math:`A_1, A_2` to curvature. For
+   example, ``yield="0 0.001"`` makes a shell yield in bending while its stretching remains elastic. 1D flexes do not support
    plasticity (both values must be zero). In ``mjData.plastic`` at ``flex_plasticadr[f]``, a non-interpolated flex
    stores its stretching plastic metric offsets first (``3 * elemnum`` entries in 2D or ``6 * elemnum`` entries in 3D
    when stretching is plastic), followed by ``edgenum`` bending plastic entries in 2D when bending is plastic. An
@@ -4915,6 +4932,7 @@ extensions specific to flexes.
 .. _flex-contact-condim:
 .. _flex-contact-priority:
 .. _flex-contact-friction:
+.. _flex-contact-solmix:
 .. _flex-contact-solref:
 .. _flex-contact-solimp:
 .. _flex-contact-margin:
@@ -4922,7 +4940,7 @@ extensions specific to flexes.
 
 .. |deformable/flex/contact attrib list| replace::
    :at:`contype`, :at:`conaffinity`, :at:`condim`, :at:`priority`, :at:`friction`,
-   :at:`solref`, :at:`solimp`, :at:`margin`, :at:`gap`
+   :at:`solmix`, :at:`solref`, :at:`solimp`, :at:`margin`, :at:`gap`
 
 |deformable/flex/contact attrib list|
    Same meaning as regular :ref:`geom <body-geom>` attributes.
@@ -10616,6 +10634,8 @@ if omitted.
 .. _default-geom-density:
 
 .. _default-geom-shellinertia:
+
+.. _default-geom-solmix:
 
 .. _default-geom-solref:
 

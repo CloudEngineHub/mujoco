@@ -30,6 +30,7 @@ MJ_MINMU = mujoco.mjMINMU  # minimum friction
 MJ_MINAWAKE = mujoco.mjMINAWAKE  # minimum number of timesteps before sleeping
 FLEX_STIFFNESS_3D = 24  # flex_stiffness values per 3D element
 ROD_HINGE_SIZE = 10  # flex_bending values per 1D rod hinge record
+SHELL_BEND_SIZE = 6  # flex_bending upper-triangle M_T values per 2D triangle
 
 # maximum size (by number of edges) of an horizon in EPA algorithm
 MJ_MAX_EPAHORIZON = 24
@@ -1133,9 +1134,11 @@ class Option:
       zeros out the contacts at each step)
     run_rne_postconstraint: if True, evaluates rne_postconstraint after the solver step even if
       sensors are disabled or no sensors are present
-    run_qacc_smooth: if False, the Newton solver starts every world from qacc_warmstart and the
-      step skips computing qacc_smooth (left stale) and factorizing M (experimental); ignored with
-      CG, disabled warmstart, noslip, or zero njmax or iterations
+    run_qacc_smooth: if False (default for DISCRETE, True otherwise), the Newton solver (and
+      DISCRETE CG, except CG with 1D bending rods keeps computing qacc_smooth) starts every world
+      from qacc_warmstart and the step skips computing qacc_smooth (left stale) and unused
+      factorizations; ignored with non-DISCRETE CG, disabled warmstart, dual noslip, or zero njmax
+      or iterations
     contact_sensor_maxmatch: max number of contacts considered by contact sensor matching criteria
                              contacts matched after this value is exceded will be ignored
     warn_overflow: overflow warning bitmask (OverflowType)
