@@ -196,6 +196,7 @@
     X( nflexelemedge )        \
     X( nflexshelldata )       \
     X( nflexcell )            \
+    X( nflexcagevert )        \
     X( nflextexcoord )        \
     X( nJfe )                 \
     X( nmesh )                \
@@ -497,6 +498,7 @@
     X   ( int,     flex_interp,           nflex,         1                    ) \
     X   ( int,     flex_cellnum,          nflex,         3                    ) \
     X   ( int,     flex_celladr,          nflex,         1                    ) \
+    X   ( int,     flex_cagevertadr,      nflex,         1                    ) \
     X   ( int,     flex_nodeadr,          nflex,         1                    ) \
     X   ( int,     flex_nodenum,          nflex,         1                    ) \
     X   ( int,     flex_vertadr,          nflex,         1                    ) \
@@ -518,13 +520,16 @@
     X   ( int,     flex_vertbodyid,       nflexvert,     1                    ) \
     X   ( int,     flex_vertcell,         nflexvert,     1                    ) \
     X   ( mjtBool, flex_cellempty,        nflexcell,     1                    ) \
+    X   ( mjtBool, flex_cagediag,         nflexcell,     1                    ) \
+    X   ( int,     flex_vertnode,         nflexcagevert, 4                    ) \
+    X   ( mjtNum,  flex_vertweight,       nflexcagevert, 4                    ) \
     X   ( int,     flex_edge,             nflexedge,     2                    ) \
     X   ( int,     flex_edgeflap,         nflexedge,     2                    ) \
     X   ( int,     flex_elem,             nflexelemdata, 1                    ) \
     X   ( int,     flex_elemtexcoord,     nflexelemdata, 1                    ) \
     X   ( int,     flex_elemedge,         nflexelemedge, 1                    ) \
     X   ( int,     flex_elemlayer,        nflexelem,     1                    ) \
-    X   ( int,     flex_shell,            nflexshelldata,1                    ) \
+    X   ( int,     flex_shell,            nflexshelldata, 1                   ) \
     X   ( mjtNum,  flex_vert,             nflexvert,     3                    ) \
     X   ( mjtNum,  flex_vert0,            nflexvert,     3                    ) \
     X   ( mjtNum,  flex_node,             nflexnode,     3                    ) \
@@ -976,8 +981,10 @@
     X( flex_dim,             mjSC_IN,    mjSC_IN,    mjSC_IN,    mjSC_IN    ) \
     X( flex_interp,          mjSC_IN,    mjSC_IN,    mjSC_IN,    mjSC_IN    ) \
     X( flex_cellnum,         mjSC_IN,    mjSC_IN,    mjSC_IN,    mjSC_IN    ) \
-    X( flex_nodeadr,         mjSC_IN,    mjSC_IN,    mjSC_IN,    0          ) \
-    X( flex_nodenum,         mjSC_IN,    mjSC_IN,    mjSC_IN,    0          ) \
+    X( flex_celladr,         0,          0,          0,          mjSC_IN    ) \
+    X( flex_cagevertadr,     0,          mjSC_IN,    mjSC_IN,    0          ) \
+    X( flex_nodeadr,         mjSC_IN,    mjSC_IN,    mjSC_IN,    mjSC_IN    ) \
+    X( flex_nodenum,         mjSC_IN,    mjSC_IN,    mjSC_IN,    mjSC_IN    ) \
     X( flex_vertadr,         mjSC_IN,    mjSC_IN,    mjSC_IN,    mjSC_IN    ) \
     X( flex_vertnum,         mjSC_IN,    mjSC_IN,    mjSC_IN,    mjSC_IN    ) \
     X( flex_edgeadr,         mjSC_IN,    mjSC_IN,    mjSC_IN,    mjSC_IN    ) \
@@ -990,9 +997,12 @@
     X( flex_bendingadr,      mjSC_IN,    mjSC_IN,    mjSC_IN,    mjSC_IN    ) \
     X( flex_shellnum,        0,          mjSC_IN,    0,          0          ) \
     X( flex_shelldataadr,    0,          mjSC_IN,    0,          0          ) \
-    X( flex_nodebodyid,      mjSC_IN,    mjSC_IN,    mjSC_IN,    0          ) \
+    X( flex_nodebodyid,      mjSC_IN,    mjSC_IN,    mjSC_IN,    mjSC_IN    ) \
     X( flex_vertbodyid,      mjSC_IN,    mjSC_IN,    mjSC_IN,    mjSC_IN    ) \
     X( flex_vertcell,        0,          mjSC_IN,    mjSC_IN,    0          ) \
+    X( flex_cagediag,        0,          0,          0,          mjSC_IN    ) \
+    X( flex_vertnode,        0,          mjSC_IN,    mjSC_IN,    0          ) \
+    X( flex_vertweight,      0,          mjSC_IN,    mjSC_IN,    0          ) \
     X( flex_edge,            mjSC_IN,    mjSC_IN,    mjSC_IN,    mjSC_IN    ) \
     X( flex_edgeflap,        0,          0,          0,          mjSC_IN    ) \
     X( flex_elem,            0,          mjSC_IN,    mjSC_IN,    mjSC_IN    ) \
@@ -1001,6 +1011,7 @@
     X( flex_vert,            0,          mjSC_IN,    mjSC_IN,    0          ) \
     X( flex_vert0,           0,          mjSC_IN,    mjSC_IN,    0          ) \
     X( flex_node,            0,          mjSC_IN,    mjSC_IN,    0          ) \
+    X( flex_node0,           0,          0,          0,          mjSC_IN    ) \
     X( flexedge_length0,     0,          mjSC_OUT,   0,          mjSC_IN    ) \
     X( flexedge_invweight0,  0,          0,          mjSC_OUT,   0          ) \
     X( flexvert_weight0,     0,          mjSC_OUT,   0,          0          ) \
@@ -1254,8 +1265,8 @@
     X  ( mjtNum,  iefc_force,        MJ_D(nefc),     1 ) \
     X  ( mjtNum,  ifrc_constraint,   MJ_D(nidof),    1 )
 
-// array fields of mjData that live in d->arena
-#define MJDATA_ARENA_POINTERS_EFM                        \
+// array fields of mjData for the effective metric in d->arena
+#define MJDATA_ARENA_POINTERS_EFM                            \
     X  ( mjtNum,   efm_c,             MJ_M(nv),          1 ) \
     X  ( mjtNum,   efm_diag,          MJ_M(nv),          1 ) \
     X  ( mjtNum,   efm_ck,            MJ_M(nv),          1 ) \
@@ -1287,7 +1298,7 @@
     MJDATA_ARENA_POINTERS_EFM
 
 
-// scalar fields of mjData
+// scalar fields of mjData (threadlock is intentionally omitted)
 #define MJDATA_SCALAR                  \
     X( size_t,    narena             ) \
     X( size_t,    nbuffer            ) \

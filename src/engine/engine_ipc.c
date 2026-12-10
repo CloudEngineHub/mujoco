@@ -571,11 +571,11 @@ static mjtNum ipc_pairResidual(const mjModel* m, const ipcCon* con, const mjtNum
 // The step's state is one generalized tangent over the model's dofs, carried as the velocity it
 // ends the step with, w = v_n + h*a, so that the displacement over the step is h*w: nonzero on
 // the dofs the step owns (the slide dofs of the free flex vertices and the dofs of the appended
-// articulated trees), v_n elsewhere. Every other representation derives from it: the QP variable
+// articulated trees), 0 elsewhere. Every other representation derives from it: the QP variable
 // (ipc_tangentQacc) and the world points the contact geometry and the CCD work on (ipc_points);
 // the accepted tangent is what the step commits, through the integrator's own two operations,
-// qvel = w and qpos = q_n (+) h*w, so a step without contact reproduces the discrete integrator
-// to the bit.
+// qvel = w and qpos = q_n (+) h*w on the owned dofs (the rest keep v_n and are not displaced), so
+// a step without contact reproduces the discrete integrator to the bit.
 
 // the QP variable of a tangent: qacc = (w - v_n)/h on the owned dofs, qacc_smooth on the rest.
 // Shared so every merit term prices one point.
@@ -584,6 +584,22 @@ static void ipc_tangentQacc(const mjModel* m, const mjData* d, const mjtNum* w, 
   mju_copy(qacc, d->qacc_smooth, m->nv);
   for (int i=0; i < m->nv; i++)
     if (own[i]) qacc[i] = (w[i] - d->qvel[i]) / h;
+}
+
+
+// insertion-sort parallel (idx, val) arrays ascending by idx
+static void ipc_sortColVal(int* idx, mjtNum* val, int n) {
+  for (int i=1; i < n; i++) {
+    int ci = idx[i], j = i - 1;
+    mjtNum vi = val[i];
+    while (j >= 0 && idx[j] > ci) {
+      idx[j+1] = idx[j];
+      val[j+1] = val[j];
+      j--;
+    }
+    idx[j+1] = ci;
+    val[j+1] = vi;
+  }
 }
 
 
@@ -631,17 +647,7 @@ static void ipc_seamDedup(mjData* d, ipcCon* aset, int naset, const mjtNum* mass
     }
     if (!kn) continue;
     // sort active vertices ascending together with their weights
-    for (int i=1; i < kn; i++) {
-      int v = kv[i], j = i - 1;
-      mjtNum w = kw[i];
-      while (j >= 0 && kv[j] > v) {
-        kv[j + 1] = kv[j];
-        kw[j + 1] = kw[j];
-        j--;
-      }
-      kv[j + 1] = v;
-      kw[j + 1] = w;
-    }
+    ipc_sortColVal(kv, kw, kn);
     // normalize sign by the smallest active vertex so swapped edge-edge / vert-tri sides match
     mjtNum sgn = kw[0] >= 0 ? 1.0 : -1.0;
     if (sgn < 0) {
@@ -754,45 +760,118 @@ typedef struct {
 //   emass[ln] = (IPC_ELASTIC_MU_SCALE / mjFLEXCONTACT_OMEGA2) * sum_fe (-tr(K_fe[ln, ln])) / 3.
 // Reading the unscaled rest element stiffness avoids h*damping inflation and Newton-vs-CG CSR
 // assembly differences, and tr(R K_aa R^T) = tr(K_aa) is exact under corotation.
-static void ipc_flexNodeElasticMass(const mjModel* m, int fi, mjtNum* emass) {
+static void ipc_flexNodeElasticMass(const mjModel* m, mjData* d, int fi, mjtNum* emass) {
   int nn = m->flex_nodenum[fi];
   for (int ln=0; ln < nn; ln++) emass[ln] = 0;
-  if (mjDISABLED(mjDSBL_SPRING) || !mjd_flexInterp_processed(m, fi)) return;
+  if (mjDISABLED(mjDSBL_SPRING)) return;
 
+  mjtNum scale = IPC_ELASTIC_MU_SCALE / (3.0 * mjFLEXCONTACT_OMEGA2);
   int order = m->flex_interp[fi];
-  int shell = order < 0;
-  order = shell ? -order : order;
+
+  if (order < 0) {
+    // shell cage mode: read rest stretch Hessian diagonal + bending stencil diagonal
+    int nce = mj_flexCageElemNum(m, fi);
+    int ncg = mj_flexCageEdgeNum(m, fi);
+    int has_stretch = m->flex_edgeequality[fi] != 3 && mj_flexHasStiffness(m, fi);
+    int has_bend = m->flex_bendingadr[fi] >= 0;
+    if (has_stretch || has_bend) {
+      mj_markStack(d);
+      int *elems = NULL, *eedges = NULL, *ce = NULL, *cf = NULL;
+      mj_flexCageTopoStack(m, d, fi, &elems, &eedges, &ce, has_bend ? &cf : NULL);
+      if (has_stretch) {
+        mjtNum* rest = mjSTACKALLOC(d, ncg, mjtNum);
+        mjtNum* diag = mjSTACKALLOC(d, 6 * nn, mjtNum);
+        mjtNum* off = mjSTACKALLOC(d, 9 * ncg, mjtNum);
+        mj_flexCageEdgeLen0(m, fi, ce, ncg, rest);
+        mj_flexCageHessian(m, NULL, fi, m->flex_node0 + 3 * m->flex_nodeadr[fi],
+                           elems, eedges, ce, rest, diag, off);
+        for (int ln=0; ln < nn; ln++) {
+          mjtNum tr = diag[6 * ln + 0] + diag[6 * ln + 3] + diag[6 * ln + 5];
+          if (tr > 0) emass[ln] += scale * tr;
+        }
+      }
+      if (has_bend) {
+        const mjtNum* M_base = m->flex_bending + m->flex_bendingadr[fi] + ncg;
+        const mjtNum* xpos0 = m->flex_node0 + 3 * m->flex_nodeadr[fi];
+        mjtNum* grads = mjSTACKALLOC(d, 12 * ncg, mjtNum);
+        mjtByte* valid = mjSTACKALLOC(d, ncg, mjtByte);
+        for (int e=0; e < ncg; e++) {
+          valid[e] = 0;
+          if (cf[2 * e + 1] == -1) continue;
+          mjtNum grad[4][3];
+          if (!mj_dihedralAngleGrad(xpos0 + 3 * ce[2 * e], xpos0 + 3 * ce[2 * e + 1],
+                                    xpos0 + 3 * cf[2 * e], xpos0 + 3 * cf[2 * e + 1],
+                                    NULL, grad)) {
+            continue;
+          }
+          valid[e] = 1;
+          mju_copy(grads + 12 * e, &grad[0][0], 12);
+        }
+        for (int t=0; t < nce; t++) {
+          const mjtNum* Mt = M_base + mjSHELL_BEND_SIZE * t;
+          if (mju_isZero(Mt, 6)) continue;
+          int patch[6];
+          int np = mj_shellBendPatch(elems + 3 * t, eedges + 3 * t, cf, patch);
+          mjtNum G[3][6][3];
+          mju_zero(&G[0][0][0], 3 * 6 * 3);
+          for (int k=0; k < 3; k++) {
+            int ei = eedges[3 * t + k];
+            if (!valid[ei]) continue;
+            if (cf[2 * ei] != elems[3 * t + k] && cf[2 * ei + 1] != elems[3 * t + k]) continue;
+            int ev[4] = {ce[2 * ei], ce[2 * ei + 1], cf[2 * ei], cf[2 * ei + 1]};
+            const mjtNum* g = grads + 12 * ei;
+            for (int a=0; a < 4; a++) {
+              for (int p=0; p < np; p++) {
+                if (patch[p] == ev[a]) {
+                  mju_addTo3(G[k][p], g + 3 * a);
+                  break;
+                }
+              }
+            }
+          }
+          for (int p=0; p < np; p++) {
+            mjtNum tr = 0;
+            for (int c=0; c < 3; c++) {
+              mjtNum g0 = G[0][p][c], g1 = G[1][p][c], g2 = G[2][p][c];
+              tr += g0 * (Mt[0]*g0 + Mt[1]*g1 + Mt[2]*g2) +
+                    g1 * (Mt[1]*g0 + Mt[3]*g1 + Mt[4]*g2) +
+                    g2 * (Mt[2]*g0 + Mt[4]*g1 + Mt[5]*g2);
+            }
+            if (tr > 0) emass[patch[p]] += scale * tr;
+          }
+        }
+      }
+      mj_freeStack(d);
+    }
+    return;
+  }
+
+  if (!mjd_flexInterp_processed(m, fi)) return;
+
   int cx = m->flex_cellnum[3 * fi + 0];
   int cy = m->flex_cellnum[3 * fi + 1];
   int cz = m->flex_cellnum[3 * fi + 2];
   int ny_g = cy * order + 1;
   int nz_g = cz * order + 1;
-  int npe = shell ? (order + 1) * (order + 1)
-                  : (order + 1) * (order + 1) * (order + 1);
-  int nelem = shell ? 2 * (cy * cz + cx * cz + cx * cy) : cx * cy * cz;
+  int npe = (order + 1) * (order + 1) * (order + 1);
+  int nelem = cx * cy * cz;
   int dim_e = 3 * npe;
   const mjtNum* K = m->flex_stiffness + m->flex_stiffnessadr[fi];
-  mjtNum scale = IPC_ELASTIC_MU_SCALE / (3.0 * mjFLEXCONTACT_OMEGA2);
 
   int gindices[27];  // max npe = (2+1)^3 for quadratic 3D
   for (int fe=0; fe < nelem; fe++) {
     const mjtNum* k_elem = K + (size_t)fe * dim_e * dim_e;
-    if (!shell && k_elem[0] == 0) continue;  // empty cell in volume mode
-    if (shell) {
-      mju_flexGatherFaceState(order, cx, cy, cz, fe, NULL, NULL, NULL,
-                              NULL, NULL, NULL, gindices, NULL);
-    } else {
-      int ci = fe / (cy * cz);
-      int cj = (fe / cz) % cy;
-      int ck = fe % cz;
-      int local = 0;
-      for (int li=0; li <= order; li++) {
-        int gi_off = (ci * order + li) * ny_g * nz_g;
-        for (int lj=0; lj <= order; lj++) {
-          int gj_off = gi_off + (cj * order + lj) * nz_g + ck * order;
-          for (int lk=0; lk <= order; lk++) {
-            gindices[local++] = gj_off + lk;
-          }
+    if (k_elem[0] == 0) continue;  // empty cell in volume mode
+    int ci = fe / (cy * cz);
+    int cj = (fe / cz) % cy;
+    int ck = fe % cz;
+    int local = 0;
+    for (int li=0; li <= order; li++) {
+      int gi_off = (ci * order + li) * ny_g * nz_g;
+      for (int lj=0; lj <= order; lj++) {
+        int gj_off = gi_off + (cj * order + lj) * nz_g + ck * order;
+        for (int lk=0; lk <= order; lk++) {
+          gindices[local++] = gj_off + lk;
         }
       }
     }
@@ -837,6 +916,14 @@ static void ipc_flexVertArea(const mjModel* m, int fk, mjtNum* varea) {
 }
 
 
+// effective interpolated vertex mass capped relative to max incident node mass
+static mjtNum ipc_capInterpMass(mjtNum numer, mjtNum denom, mjtNum m_dyn_max) {
+  mjtNum mv = numer / denom;
+  mjtNum mcap = 1e4 * m_dyn_max;
+  return mv < mcap ? mv : mcap;
+}
+
+
 // lazily compute effective mass (1 / sum_j w_j^2 / m_j), rest dual areas (once per flex), and
 // dynamic-dof count vxdof[v] for any interpolated-flex vertex touched by the active set aset
 static void ipc_ensureInterpVerts(const mjModel* m, const ipcInterp* inp, const ipcCon* aset,
@@ -859,7 +946,7 @@ static void ipc_ensureInterpVerts(const mjModel* m, const ipcInterp* inp, const 
       }
       int cnode[mjMAXFLEXINTERPW];
       mjtNum cweight[mjMAXFLEXINTERPW];
-      int nn = mj_flexInterpWeights(m, fk, m->flex_vert0 + 3 * pt2vg[v], cnode, cweight);
+      int nn = mj_flexVertWeights(m, fk, pt2vg[v] - m->flex_vertadr[fk], cnode, cweight);
       mjtNum inv_m = 0, m_dyn_max = 0;
       int nd = 0;
       for (int q=0; q < nn; q++) {
@@ -880,9 +967,7 @@ static void ipc_ensureInterpVerts(const mjModel* m, const ipcInterp* inp, const 
       }
       inp->vxdof[v] = nd;
       if (inv_m > 0) {
-        mjtNum mv = 1.0 / inv_m;
-        mjtNum mcap = 1e4 * m_dyn_max;
-        mass[v] = mv < mcap ? mv : mcap;
+        mass[v] = ipc_capInterpMass(1.0, inv_m, m_dyn_max);
       } else {
         mass[v] = 0;
       }
@@ -941,7 +1026,7 @@ static void ipc_updateActiveAreaMass(const mjModel* m, mjData* d, const ipcInter
     return;
   }
 
-  // cache mj_flexInterpWeights once per seen vertex across the area-accumulation and mass passes
+  // cache mj_flexVertWeights once per seen vertex across the area-accumulation and mass passes
   int maxw = inp->maxw;
   int* wnn = mjSTACKALLOC(d, nseen, int);
   int* wnode = mjSTACKALLOC(d, nseen * maxw, int);
@@ -952,7 +1037,7 @@ static void ipc_updateActiveAreaMass(const mjModel* m, mjData* d, const ipcInter
     int k = pt2flex[v], fk = inp->flist[k], n0 = inp->fnadr[k];
     int* cn = wnode + i * maxw;
     mjtNum* cw = wval + i * maxw;
-    int nn = mj_flexInterpWeights(m, fk, m->flex_vert0 + 3 * pt2vg[v], cn, cw);
+    int nn = mj_flexVertWeights(m, fk, pt2vg[v] - m->flex_vertadr[fk], cn, cw);
     wnn[i] = nn;
     if (vact[v] && inp->varea[v] > 0) {
       mjtNum av = inp->varea[v];
@@ -983,33 +1068,14 @@ static void ipc_updateActiveAreaMass(const mjModel* m, mjData* d, const ipcInter
       }
     }
     if (vact[v] && inv_m_act > 0 && inp->varea[v] > 0) {
-      mjtNum mv = inp->varea[v] / inv_m_act;
-      mjtNum mcap = 1e4 * m_dyn_max;
-      mass[v] = mv < mcap ? mv : mcap;
+      mass[v] = ipc_capInterpMass(inp->varea[v], inv_m_act, m_dyn_max);
     } else if (inv_m > 0) {
-      mjtNum mv = 1.0 / inv_m;
-      mjtNum mcap = 1e4 * m_dyn_max;
-      mass[v] = mv < mcap ? mv : mcap;
+      mass[v] = ipc_capInterpMass(1.0, inv_m, m_dyn_max);
     } else {
       mass[v] = 0;
     }
   }
   mj_freeStack(d);
-}
-
-
-// whether local lattice node ln of interpolated flex f is an interior node of a shell-mode flex
-// (driven purely by Coons TFI from boundary nodes, never directly weighted by mj_flexInterpWeights)
-static inline int ipc_isInteriorShellNode(const mjModel* m, int f, int ln) {
-  if (m->flex_interp[f] >= 0) return 0;
-  int order = -m->flex_interp[f];
-  int nx = m->flex_cellnum[3 * f + 0] * order + 1;
-  int ny = m->flex_cellnum[3 * f + 1] * order + 1;
-  int nz = m->flex_cellnum[3 * f + 2] * order + 1;
-  int k = ln % nz;
-  int j = (ln / nz) % ny;
-  int i = ln / (ny * nz);
-  return i > 0 && i < nx - 1 && j > 0 && j < ny - 1 && k > 0 && k < nz - 1;
 }
 
 
@@ -1097,6 +1163,8 @@ typedef struct {
   mjtNum *J, *D, *R, *floss, *aref, *force, *b;
 } ipcEfcRows;
 
+// append active pairs as frictionless efc rows on the caller's stack frame
+//  mj_{mark/free}Stack in calling function
 static void ipc_efcPublish(const mjModel* m, mjData* d, ipcEfcRows* saved, int npair,
                            const int* esnpt, const int* esbase, const mjtNum* esw,
                            const mjtNum* esD, const mjtNum* esref, const int* esxadr,
@@ -1174,17 +1242,8 @@ static void ipc_efcPublish(const mjModel* m, mjData* d, ipcEfcRows* saved, int n
         colind[adr + 3*esnpt[c] + i] = esxdof[esxadr[c] + i];
         J[adr + 3*esnpt[c] + i] = esxval[esxadr[c] + i];
       }
-      for (int i=1; i < n; i++) {  // insertion sort of (colind, J); n is a few dozen at most
-        int ci = colind[adr + i], j = i - 1;
-        mjtNum vi = J[adr + i];
-        while (j >= 0 && colind[adr + j] > ci) {
-          colind[adr + j + 1] = colind[adr + j];
-          J[adr + j + 1] = J[adr + j];
-          j--;
-        }
-        colind[adr + j + 1] = ci;
-        J[adr + j + 1] = vi;
-      }
+      // insertion sort of (colind, J); n is a few dozen at most
+      ipc_sortColVal(colind + adr, J + adr, n);
       // merge repeated columns: the chains of two pinned corners on one body overlap
       int w = 0;
       for (int i=0; i < n; i++) {
@@ -1241,6 +1300,7 @@ static void ipc_efcRowForce(const mjModel* m, const mjData* d, int nefc0, mjtNum
 }
 
 
+// restore native mjData efc pointers saved by ipc_efcPublish
 static void ipc_efcRestore(mjData* d, const ipcEfcRows* saved) {
   d->efc_type = saved->type;         d->efc_id = saved->id;
   d->efc_J_rownnz = saved->rownnz;   d->efc_J_rowadr = saved->rowadr;
@@ -1255,7 +1315,8 @@ static void ipc_efcRestore(mjData* d, const ipcEfcRows* saved) {
 
 
 // merit cost of the efc rows: exactly what the QP minimizes over them, evaluated at the trial
-// acceleration by mj_constraintUpdate and put in position units like every other merit term
+// acceleration by mj_constraintUpdate and put in position units like every other merit term;
+// mutates d->efc_state, d->efc_force, and d->qfrc_constraint as a side effect
 static mjtNum ipc_efcCost(const mjModel* m, mjData* d, const mjtNum* qacc, mjtNum h,
                           int nefc_qp) {
   int nefc = nefc_qp;  // the rows the QP minimized
@@ -1384,26 +1445,14 @@ static int ipc_addInterpRow(const mjModel* m, const mjData* d, const ipcCon* con
     int fk = inp->flist[k];
     int cnode[mjMAXFLEXINTERPW];
     mjtNum cweight[mjMAXFLEXINTERPW];
-    int nn = mj_flexInterpWeights(m, fk, m->flex_vert0 + 3 * pt2vg[v], cnode, cweight);
+    int nn = mj_flexVertWeights(m, fk, pt2vg[v] - m->flex_vertadr[fk], cnode, cweight);
     mjtNum lcw = con->lcw[p];
     for (int q=0; q < nn; q++) {
       mjtNum w = lcw * cweight[q];
       if (w == 0) continue;
       int ni = n0 + cnode[q];
       if (inp->ndofadr[ni] < 0 && inp->npjnv[ni] <= 0) continue;  // static node
-      int i = 0;
-      while (i < npn && pnode[i] < ni) i++;
-      if (i < npn && pnode[i] == ni) {
-        pnw[i] += w;
-      } else {
-        for (int j=npn; j > i; j--) {
-          pnode[j] = pnode[j - 1];
-          pnw[j] = pnw[j - 1];
-        }
-        pnode[i] = ni;
-        pnw[i] = w;
-        npn++;
-      }
+      npn = ipc_rowAdd(pnode, pnw, npn, ni, w);
     }
   }
   for (int i=0; i < npn; i++) {
@@ -1686,8 +1735,8 @@ static int ipc_friction(const mjModel* m, mjData* d, const ipcCon* aset, int nas
 
 // The step: minimize the incremental potential over the flex vertices and the appended
 // articulated trees with penetration-free contact. Each outer iteration linearizes the active
-// pairs at the committed position xfree, runs one discrete solve with the pairs published as the
-// metric's contact class, line-searches the result on the merit, updates the multipliers, and
+// pairs at the committed position xfree, runs one discrete solve with the pairs published as
+// frictionless efc rows, line-searches the result on the merit, updates the multipliers, and
 // advances xfree along the iterate as far as conservative CCD allows. Covers flex self-contact
 // (vertex-triangle and edge-edge) and flex-vs-static-geom; rigid contact stays on the native
 // constraint rows.
@@ -1719,6 +1768,7 @@ typedef struct {
   const mjtNum* rad;
 } ipcGapArg;
 
+// thread-pool worker evaluating gaps for one slice of active or candidate pairs
 static void ipc_gapTask(const mjModel* m, mjData* d, void* arg, int thread_id, int task_id) {
   (void)thread_id;
   const ipcGapArg* a = (const ipcGapArg*)arg;
@@ -1773,6 +1823,7 @@ static mjtNum ipc_tickCol(mjData* d, mjtNum t0, int sub) {
 }
 
 
+// step forward with barrier-free augmented-Lagrangian IPC contact
 void mj_ipc(const mjModel* m, mjData* d) {
   mjtNum ipc_tm = mjcb_time ? mj_callTime() : 0;
   int con_num = d->timer[mjTIMER_CONSTRAINT].number;
@@ -1868,7 +1919,6 @@ void mj_ipc(const mjModel* m, mjData* d) {
       if (!m->flex_interp[f] || !m->flex_nodebodyid) continue;
       int na = m->flex_nodeadr[f], nn = m->flex_nodenum[f];
       for (int ln=0; ln < nn; ln++) {
-        if (ipc_isInteriorShellNode(m, f, ln)) continue;
         int nb = m->flex_nodebodyid[na + ln];
         if (nb >= 0) nnodebody[m->body_weldid[nb]]++;
       }
@@ -1897,7 +1947,7 @@ void mj_ipc(const mjModel* m, mjData* d) {
         pbody[v] = -1;
       }
       int na_k = m->flex_nodeadr[fi], nn_k = m->flex_nodenum[fi], n0 = fnadr[k];
-      ipc_flexNodeElasticMass(m, fi, nemass + n0);
+      ipc_flexNodeElasticMass(m, d, fi, nemass + n0);
       for (int ln=0; ln < nn_k; ln++) {
         int ni = n0 + ln, ng = na_k + ln;
         int nbid = m->flex_nodebodyid[ng];
@@ -1905,7 +1955,6 @@ void mj_ipc(const mjModel* m, mjData* d) {
         ndofadr[ni] = -1;
         nmass[ni] = 0;
         mj_flexNodePos(m, d, fi, ng, nxold + 3 * ni);
-        if (ipc_isInteriorShellNode(m, fi, ln)) continue;
         // simple free lattice node: isolated 3-slide body under a static parent, sitting at its
         // own origin; any node under a moving parent or sharing a body takes the slide-chain path
         const mjtNum* off = m->flex_node + 3 * ng;
@@ -2051,7 +2100,7 @@ void mj_ipc(const mjModel* m, mjData* d) {
         int ni = n0 + ln;
         npjnv[ni] = 0;
         npjadr[ni] = -1;
-        if (ndofadr[ni] >= 0 || ipc_isInteriorShellNode(m, fi, ln)) continue;
+        if (ndofadr[ni] >= 0) continue;
         int nbid = nbody[ni], t = m->body_treeid[nbid];
         if (t < 0 || !isartictree[t]) continue;  // static node
         npjnv[ni] = mj_bodyChain(m, nbid, chain);
@@ -2189,7 +2238,7 @@ void mj_ipc(const mjModel* m, mjData* d) {
     for (int k=0; k < nfd; k++) {
       if (fnadr[k] < 0) continue;
       int o = m->flex_interp[flist[k]];
-      int w = (o < 0) ? mjMAXFLEXINTERPW : (o + 1) * (o + 1) * (o + 1);
+      int w = (o < 0) ? 4 : (o + 1) * (o + 1) * (o + 1);
       if (w > mjMAXFLEXINTERPW) w = mjMAXFLEXINTERPW;
       if (w > maxw) maxw = w;
     }
@@ -2226,7 +2275,7 @@ void mj_ipc(const mjModel* m, mjData* d) {
     if (m->body_weldid[m->geom_bodyid[gi]] != 0) continue;  // static geoms only
     int type = m->geom_type[gi];
     if (type == mjGEOM_SPHERE) {
-      gvcap += 1;  // the centre
+      gvcap += 1;  // the center
     } else if (type == mjGEOM_CAPSULE) {
       gvcap += 2;  // the axis endpoints
       gecap += 1;  // the axis
@@ -2903,8 +2952,8 @@ void mj_ipc(const mjModel* m, mjData* d) {
   d->efm_con_val = NULL;
   d->nefmconK = 0;
   d->efm_conK = NULL;
-  // the acceleration-stage sensors: with a dim-2 flex in the model the forward pass skipped the
-  // constraint stage (engine_forward.c) and computed them at the free-flight acceleration.
+  // the acceleration-stage sensors: with an IPC-owned flex in the model, the forward pass skipped
+  // the constraint stage (engine_forward.c) and computed them at the free-flight acceleration.
   // Recompute them at the pre-step state from the step's acceleration and constraint force, so a
   // step leaves them as the discrete integrator's forward pass would; a user or plugin sensor at
   // this stage is evaluated twice per step

@@ -34,8 +34,8 @@
 #include "engine/engine_util_blas.h"
 #include "engine/engine_util_errmem.h"
 #include "engine/engine_util_misc.h"
-#include "engine/engine_util_spatial.h"
 #include "engine/engine_util_sparse.h"
+#include "engine/engine_util_spatial.h"
 
 
 //------------------------- derivatives of spatial algebra -----------------------------------------
@@ -73,34 +73,34 @@ static void mjd_crossMotion_vel(mjtNum D[36], const mjtNum v[6]) {
   mju_zero(D, 36);
 
   // res[0] = -vel[2]*v[1] + vel[1]*v[2]
-  D[0 + 2] = -v[1];
-  D[0 + 1] = v[2];
+  D[0+2] = -v[1];
+  D[0+1] = v[2];
 
   // res[1] =  vel[2]*v[0] - vel[0]*v[2]
-  D[6 + 2] = v[0];
-  D[6 + 0] = -v[2];
+  D[6+2] = v[0];
+  D[6+0] = -v[2];
 
   // res[2] = -vel[1]*v[0] + vel[0]*v[1]
-  D[12 + 1] = -v[0];
-  D[12 + 0] = v[1];
+  D[12+1] = -v[0];
+  D[12+0] = v[1];
 
   // res[3] = -vel[2]*v[4] + vel[1]*v[5] - vel[5]*v[1] + vel[4]*v[2]
-  D[18 + 2] = -v[4];
-  D[18 + 1] = v[5];
-  D[18 + 5] = -v[1];
-  D[18 + 4] = v[2];
+  D[18+2] = -v[4];
+  D[18+1] = v[5];
+  D[18+5] = -v[1];
+  D[18+4] = v[2];
 
   // res[4] =  vel[2]*v[3] - vel[0]*v[5] + vel[5]*v[0] - vel[3]*v[2]
-  D[24 + 2] = v[3];
-  D[24 + 0] = -v[5];
-  D[24 + 5] = v[0];
-  D[24 + 3] = -v[2];
+  D[24+2] = v[3];
+  D[24+0] = -v[5];
+  D[24+5] = v[0];
+  D[24+3] = -v[2];
 
   // res[5] = -vel[1]*v[3] + vel[0]*v[4] - vel[4]*v[0] + vel[3]*v[1]
-  D[30 + 1] = -v[3];
-  D[30 + 0] = v[4];
-  D[30 + 4] = -v[0];
-  D[30 + 3] = v[1];
+  D[30+1] = -v[3];
+  D[30+0] = v[4];
+  D[30+4] = -v[0];
+  D[30+3] = v[1];
 }
 
 
@@ -109,34 +109,34 @@ static void mjd_crossForce_vel(mjtNum D[36], const mjtNum f[6]) {
   mju_zero(D, 36);
 
   // res[0] = -vel[2]*f[1] + vel[1]*f[2] - vel[5]*f[4] + vel[4]*f[5]
-  D[0 + 2] = -f[1];
-  D[0 + 1] = f[2];
-  D[0 + 5] = -f[4];
-  D[0 + 4] = f[5];
+  D[0+2] = -f[1];
+  D[0+1] = f[2];
+  D[0+5] = -f[4];
+  D[0+4] = f[5];
 
   // res[1] =  vel[2]*f[0] - vel[0]*f[2] + vel[5]*f[3] - vel[3]*f[5]
-  D[6 + 2] = f[0];
-  D[6 + 0] = -f[2];
-  D[6 + 5] = f[3];
-  D[6 + 3] = -f[5];
+  D[6+2] = f[0];
+  D[6+0] = -f[2];
+  D[6+5] = f[3];
+  D[6+3] = -f[5];
 
   // res[2] = -vel[1]*f[0] + vel[0]*f[1] - vel[4]*f[3] + vel[3]*f[4]
-  D[12 + 1] = -f[0];
-  D[12 + 0] = f[1];
-  D[12 + 4] = -f[3];
-  D[12 + 3] = f[4];
+  D[12+1] = -f[0];
+  D[12+0] = f[1];
+  D[12+4] = -f[3];
+  D[12+3] = f[4];
 
   // res[3] = -vel[2]*f[4] + vel[1]*f[5]
-  D[18 + 2] = -f[4];
-  D[18 + 1] = f[5];
+  D[18+2] = -f[4];
+  D[18+1] = f[5];
 
   // res[4] =  vel[2]*f[3] - vel[0]*f[5]
-  D[24 + 2] = f[3];
-  D[24 + 0] = -f[5];
+  D[24+2] = f[3];
+  D[24+0] = -f[5];
 
   // res[5] = -vel[1]*f[3] + vel[0]*f[4]
-  D[30 + 1] = -f[3];
-  D[30 + 0] = f[4];
+  D[30+1] = -f[3];
+  D[30+0] = f[4];
 }
 
 
@@ -145,34 +145,34 @@ static void mjd_crossForce_frc(mjtNum D[36], const mjtNum vel[6]) {
   mju_zero(D, 36);
 
   // res[0] = -vel[2]*f[1] + vel[1]*f[2] - vel[5]*f[4] + vel[4]*f[5]
-  D[0 + 1] = -vel[2];
-  D[0 + 2] = vel[1];
-  D[0 + 4] = -vel[5];
-  D[0 + 5] = vel[4];
+  D[0+1] = -vel[2];
+  D[0+2] = vel[1];
+  D[0+4] = -vel[5];
+  D[0+5] = vel[4];
 
   // res[1] =  vel[2]*f[0] - vel[0]*f[2] + vel[5]*f[3] - vel[3]*f[5]
-  D[6 + 0] = vel[2];
-  D[6 + 2] = -vel[0];
-  D[6 + 3] = vel[5];
-  D[6 + 5] = -vel[3];
+  D[6+0] = vel[2];
+  D[6+2] = -vel[0];
+  D[6+3] = vel[5];
+  D[6+5] = -vel[3];
 
   // res[2] = -vel[1]*f[0] + vel[0]*f[1] - vel[4]*f[3] + vel[3]*f[4]
-  D[12 + 0] = -vel[1];
-  D[12 + 1] = vel[0];
-  D[12 + 3] = -vel[4];
-  D[12 + 4] = vel[3];
+  D[12+0] = -vel[1];
+  D[12+1] = vel[0];
+  D[12+3] = -vel[4];
+  D[12+4] = vel[3];
 
   // res[3] = -vel[2]*f[4] + vel[1]*f[5]
-  D[18 + 4] = -vel[2];
-  D[18 + 5] = vel[1];
+  D[18+4] = -vel[2];
+  D[18+5] = vel[1];
 
   // res[4] =  vel[2]*f[3] - vel[0]*f[5]
-  D[24 + 3] = vel[2];
-  D[24 + 5] = -vel[0];
+  D[24+3] = vel[2];
+  D[24+5] = -vel[0];
 
   // res[5] = -vel[1]*f[3] + vel[0]*f[4]
-  D[30 + 3] = -vel[1];
-  D[30 + 4] = vel[0];
+  D[30+3] = -vel[1];
+  D[30+4] = vel[0];
 }
 
 
@@ -181,40 +181,40 @@ static void mjd_mulInertVec_vel(mjtNum D[36], const mjtNum i[10]) {
   mju_zero(D, 36);
 
   // res[0] = i[0]*v[0] + i[3]*v[1] + i[4]*v[2] - i[8]*v[4] + i[7]*v[5]
-  D[0 + 0] = i[0];
-  D[0 + 1] = i[3];
-  D[0 + 2] = i[4];
-  D[0 + 4] = -i[8];
-  D[0 + 5] = i[7];
+  D[0+0] = i[0];
+  D[0+1] = i[3];
+  D[0+2] = i[4];
+  D[0+4] = -i[8];
+  D[0+5] = i[7];
 
   // res[1] = i[3]*v[0] + i[1]*v[1] + i[5]*v[2] + i[8]*v[3] - i[6]*v[5]
-  D[6 + 0] = i[3];
-  D[6 + 1] = i[1];
-  D[6 + 2] = i[5];
-  D[6 + 3] = i[8];
-  D[6 + 5] = -i[6];
+  D[6+0] = i[3];
+  D[6+1] = i[1];
+  D[6+2] = i[5];
+  D[6+3] = i[8];
+  D[6+5] = -i[6];
 
   // res[2] = i[4]*v[0] + i[5]*v[1] + i[2]*v[2] - i[7]*v[3] + i[6]*v[4]
-  D[12 + 0] = i[4];
-  D[12 + 1] = i[5];
-  D[12 + 2] = i[2];
-  D[12 + 3] = -i[7];
-  D[12 + 4] = i[6];
+  D[12+0] = i[4];
+  D[12+1] = i[5];
+  D[12+2] = i[2];
+  D[12+3] = -i[7];
+  D[12+4] = i[6];
 
   // res[3] = i[8]*v[1] - i[7]*v[2] + i[9]*v[3]
-  D[18 + 1] = i[8];
-  D[18 + 2] = -i[7];
-  D[18 + 3] = i[9];
+  D[18+1] = i[8];
+  D[18+2] = -i[7];
+  D[18+3] = i[9];
 
   // res[4] = i[6]*v[2] - i[8]*v[0] + i[9]*v[4]
-  D[24 + 2] = i[6];
-  D[24 + 0] = -i[8];
-  D[24 + 4] = i[9];
+  D[24+2] = i[6];
+  D[24+0] = -i[8];
+  D[24+4] = i[9];
 
   // res[5] = i[7]*v[0] - i[6]*v[1] + i[9]*v[5]
-  D[30 + 0] = i[7];
-  D[30 + 1] = -i[6];
-  D[30 + 5] = i[9];
+  D[30+0] = i[7];
+  D[30+1] = -i[6];
+  D[30+5] = i[9];
 }
 
 
@@ -325,7 +325,8 @@ void mjd_quatIntegrate(const mjtNum vel[3], mjtNum scale,
 // no longer used, except in tests
 
 // derivative of cvel, cdof_dot w.r.t qvel (dense version)
-static void mjd_comVel_vel_dense(const mjModel* m, mjData* d, mjtNum* Dcvel, mjtNum* Dcdofdot) {
+static void mjd_comVel_vel_dense(const mjModel* m, const mjData* d,
+                                 mjtNum* Dcvel, mjtNum* Dcdofdot) {
   int nv = m->nv, nbody = m->nbody;
   mjtNum mat[36];
 
@@ -380,7 +381,7 @@ static void mjd_comVel_vel_dense(const mjModel* m, mjData* d, mjtNum* Dcvel, mjt
 
         // Dcvel += cdof * (D qvel)
         for (int k=0; k < 6; k++) {
-          Dcvel[i*6*nv + k*nv + j] += d->cdof[j*6 + k];
+          Dcvel[i*6*nv + k*nv + j] += d->cdof[j*6+k];
         }
       }
     }
@@ -415,7 +416,7 @@ void mjd_rne_vel_dense(const mjModel* m, mjData* d) {
     for (int j=m->body_dofadr[i]; j < m->body_dofadr[i]+m->body_dofnum[i]; j++) {
       // Dcacc += cdofdot * (D qvel)
       for (int k=0; k < 6; k++) {
-        Dcacc[i*6*nv + k*nv + j] += d->cdof_dot[j*6 + k];
+        Dcacc[i*6*nv + k*nv + j] += d->cdof_dot[j*6+k];
       }
 
       // Dcacc += (D cdofdot) * qvel
@@ -472,7 +473,7 @@ void mjd_rne_vel_dense(const mjModel* m, mjData* d) {
 // internal sparse format: dense body/dof x sparse dof x 6   (inner size is 6)
 
 // copy sparse B-row from parent, shared ancestors only
-static void copyFromParent(const mjModel* m, mjData* d, mjtNum* mat, int n) {
+static void copyFromParent(const mjModel* m, mjtNum* mat, int n) {
   // return if this is world or parent is world
   if (n == 0 || m->body_weldid[m->body_parentid[n]] == 0) {
     return;
@@ -495,7 +496,7 @@ static void copyFromParent(const mjModel* m, mjData* d, mjtNum* mat, int n) {
 
 
 // add sparse B-row to parent, all overlapping nonzeros
-static void addToParent(const mjModel* m, mjData* d, mjtNum* mat, int n) {
+static void addToParent(const mjModel* m, mjtNum* mat, int n) {
   // return if this is world or parent is world
   if (n == 0 || m->body_weldid[m->body_parentid[n]] == 0) {
     return;
@@ -519,7 +520,7 @@ static void addToParent(const mjModel* m, mjData* d, mjtNum* mat, int n) {
       ip++;
     }
 
-    // child nonzeroes must be subset of parent; SHOULD NOT OCCUR
+    // child nonzeros must be subset of parent; SHOULD NOT OCCUR
     else {
       mjERROR("child nonzeroes must be subset of parent");
     }
@@ -528,7 +529,7 @@ static void addToParent(const mjModel* m, mjData* d, mjtNum* mat, int n) {
 
 
 // derivative of cvel, cdof_dot w.r.t qvel
-static void mjd_comVel_vel(const mjModel* m, mjData* d, mjtNum* Dcvel, mjtNum* Dcdofdot) {
+static void mjd_comVel_vel(const mjModel* m, const mjData* d, mjtNum* Dcvel, mjtNum* Dcdofdot) {
   int nv = m->nv, nM = m->nM;
   int sleep_filter = mjENABLED(mjENBL_SLEEP) && d->nbody_awake < m->nbody;
   int nbody = sleep_filter ? d->nbody_awake : m->nbody;
@@ -540,13 +541,13 @@ static void mjd_comVel_vel(const mjModel* m, mjData* d, mjtNum* Dcvel, mjtNum* D
     int i = sleep_filter ? d->body_awake_ind[b] : b;
 
     // Dcvel = Dcvel_parent
-    copyFromParent(m, d, Dcvel, i);
+    copyFromParent(m, Dcvel, i);
 
     // process all dofs of this body
     int doflast = m->body_dofadr[i] + m->body_dofnum[i];
     for (int j = m->body_dofadr[i]; j < doflast; j++) {
       // number of dof ancestors of dof j
-      int Jadr = (j < nv - 1 ? m->dof_Madr[j + 1] : nM) - (m->dof_Madr[j] + 1);
+      int Jadr = (j < nv - 1 ? m->dof_Madr[j+1] : nM) - (m->dof_Madr[j] + 1);
 
       // Dcvel += D(cdof * qvel),  Dcdofdot = D(cvel x cdof)
       switch ((mjtJoint) m->jnt_type[m->dof_jntid[j]]) {
@@ -568,7 +569,7 @@ static void mjd_comVel_vel(const mjModel* m, mjData* d, mjtNum* Dcvel, mjtNum* D
         for (int dj=0; dj < 3; dj++) {
           mjd_crossMotion_vel(mat, d->cdof + 6 * (j + dj));
           mju_transpose(matT, mat, 6, 6);
-          mju_mulMatMat(Dcdofdot + 6*Dadr[j + dj], Dcvel + 6*Badr[i], matT, Jadr + dj, 6, 6);
+          mju_mulMatMat(Dcdofdot + 6*Dadr[j+dj], Dcvel + 6*Badr[i], matT, Jadr + dj, 6, 6);
         }
 
         // Dcvel += cdof * (D qvel)
@@ -651,13 +652,13 @@ static void mjd_rne_vel(const mjModel* m, mjData* d) {
     int i = sleep_filter ? d->body_awake_ind[b] : b;
 
     // Dcacc = Dcacc_parent
-    copyFromParent(m, d, Dcacc, i);
+    copyFromParent(m, Dcacc, i);
 
     // process all dofs of this body
     int doflast = m->body_dofadr[i] + m->body_dofnum[i];
     for (int j=m->body_dofadr[i]; j < doflast; j++) {
       // number of dof ancestors of dof j
-      int Jadr = (j < mnv - 1 ? m->dof_Madr[j + 1] : nM) - (m->dof_Madr[j] + 1);
+      int Jadr = (j < mnv - 1 ? m->dof_Madr[j+1] : nM) - (m->dof_Madr[j] + 1);
 
       // Dcacc += cdofdot * (D qvel)
       mju_addTo(Dcacc + 6*(Badr[i] + Jadr), d->cdof_dot + 6*j, 6);
@@ -693,7 +694,7 @@ static void mjd_rne_vel(const mjModel* m, mjData* d) {
   // backward pass over bodies: accumulate Dcfrcbody
   for (int b=nparent-1; b > 0; b--) {
     int i = sleep_filter ? d->parent_awake_ind[b] : b;
-    addToParent(m, d, Dcfrcbody, i);
+    addToParent(m, Dcfrcbody, i);
   }
 
   // process all dofs, update qDeriv
@@ -766,9 +767,9 @@ static void freeBias_vel_blocks(mjtNum mass, const mjtNum R[9], const mjtNum Iw[
     mjtNum w_x_Iw_row1 = w[2]*Iw[c] - w[0]*Iw[6+c];
     mjtNum w_x_Iw_row2 = w[0]*Iw[3+c] - w[1]*Iw[c];
 
-    C[c]     = -mass * s_x_K_row0 + w_x_Iw_row0 + (c == 1 ? Iww[2] : (c == 2 ? -Iww[1] : 0));
-    C[3 + c] = -mass * s_x_K_row1 + w_x_Iw_row1 + (c == 0 ? -Iww[2] : (c == 2 ? Iww[0] : 0));
-    C[6 + c] = -mass * s_x_K_row2 + w_x_Iw_row2 + (c == 0 ? Iww[1] : (c == 1 ? -Iww[0] : 0));
+    C[c]   = -mass * s_x_K_row0 + w_x_Iw_row0 + (c == 1 ? Iww[2] : (c == 2 ? -Iww[1] : 0));
+    C[3+c] = -mass * s_x_K_row1 + w_x_Iw_row1 + (c == 0 ? -Iww[2] : (c == 2 ? Iww[0] : 0));
+    C[6+c] = -mass * s_x_K_row2 + w_x_Iw_row2 + (c == 0 ? Iww[1] : (c == 1 ? -Iww[0] : 0));
   }
 
   // rot = R^T * C * R
@@ -1140,7 +1141,7 @@ static void addJTBJ(const mjModel* m, mjData* d, mjtNum* res, const mjtNum* J,
 
 // add J'*B*J to res (in qDeriv's sparsity layout), sparse version
 static void addJTBJSparse(
-  const mjModel* m, mjData* d, mjtNum* res, const mjtNum* J,
+  const mjModel* m, mjtNum* res, const mjtNum* J,
   const mjtNum* B, int n, int offset,
   const int* J_rownnz, const int* J_rowadr, const int* J_colind) {
 
@@ -1339,10 +1340,12 @@ static mjtNum mjd_muscleGain_vel(mjtNum len, mjtNum vel, const mjtNum lengthrang
 
 //--------------------- utility functions for (d force / d pos) * vec Jacobians --------------------
 
+#define FLEX_MAX_NPE 125
+
 // add J'*B*J*vec to res, sparse version
-static void addJTBJ_mulSparse(const mjModel* m, mjData* d, mjtNum* res, const mjtNum* vec,
-                              const int* J_rownnz, const int* J_rowadr, const int* J_colind,
-                              const mjtNum* J, const mjtNum* B, int n) {
+static void addJTBJMulSparse(mjData* d, mjtNum* res, const mjtNum* vec,
+                             const int* J_rownnz, const int* J_rowadr, const int* J_colind,
+                             const mjtNum* J, const mjtNum* B, int n) {
   // allocate temp vectors
   mj_markStack(d);
   mjtNum* Jv = mjSTACKALLOC(d, n, mjtNum);
@@ -1354,7 +1357,7 @@ static void addJTBJ_mulSparse(const mjModel* m, mjData* d, mjtNum* res, const mj
     int nnz = J_rownnz[i];
     int adr = J_rowadr[i];
     for (int k=0; k < nnz; k++) {
-      Jv[i] += J[adr + k] * vec[J_colind[adr + k]];
+      Jv[i] += J[adr+k] * vec[J_colind[adr+k]];
     }
   }
 
@@ -1367,7 +1370,7 @@ static void addJTBJ_mulSparse(const mjModel* m, mjData* d, mjtNum* res, const mj
     int adr = J_rowadr[i];
     mjtNum val = BJv[i];
     for (int k=0; k < nnz; k++) {
-      res[J_colind[adr + k]] += J[adr + k] * val;
+      res[J_colind[adr+k]] += J[adr+k] * val;
     }
   }
 
@@ -1381,17 +1384,10 @@ static void flexInterpBounds(const mjModel* m, int* max_nodenum, int* max_npe) {
   *max_nodenum = 0;
   *max_npe = 0;
   for (int f = 0; f < m->nflex; f++) {
-    if (!m->flex_interp[f]) continue;
+    if (m->flex_interp[f] <= 0) continue;
     if (m->flex_rigid[f]) continue;
     int order = m->flex_interp[f];
-    int shell_mode = order < 0;
-    order = order < 0 ? -order : order;
-    int npe;
-    if (shell_mode) {
-      npe = (order+1)*(order+1);
-    } else {
-      npe = (order+1)*(order+1)*(order+1);
-    }
+    int npe = (order+1)*(order+1)*(order+1);
     if (npe > *max_npe) *max_npe = npe;
     if (m->flex_nodenum[f] > *max_nodenum) *max_nodenum = m->flex_nodenum[f];
   }
@@ -1399,7 +1395,7 @@ static void flexInterpBounds(const mjModel* m, int* max_nodenum, int* max_npe) {
 
 
 // stack bytes mjd_flexInterp_mul takes, at most: the kernel's frame below and the nested
-// frame of addJTBJ_mulSparse on one element
+// frame of addJTBJMulSparse on one element
 size_t mjd_flexInterp_mulBytes(const mjModel* m) {
   int max_nodenum, max_npe;
   flexInterpBounds(m, &max_nodenum, &max_npe);
@@ -1442,7 +1438,8 @@ static void flexRotateElemK(mjtNum* restrict dst, const mjtNum* restrict src,
     mjtNum* restrict d0 = dst + (3*a+0)*dim_e;
     mjtNum* restrict d1 = dst + (3*a+1)*dim_e;
     mjtNum* restrict d2 = dst + (3*a+2)*dim_e;
-    for (int b=0; b < npe; b++) {
+    // exploit symmetry of K_elem: compute upper blocks (b >= a) and transpose into (b, a)
+    for (int b=a; b < npe; b++) {
       int c = 3*b;
       // tmp = K_ab * R
       mjtNum4 t0 = v4_add(v4_add(v4_mul(v4_splat(k0[c+0]), R0),
@@ -1455,9 +1452,25 @@ static void flexRotateElemK(mjtNum* restrict dst, const mjtNum* restrict src,
                                  v4_mul(v4_splat(k2[c+1]), R1)),
                           v4_mul(v4_splat(k2[c+2]), R2));
       // dst_ab = RT * tmp
-      v4_store3(d0 + c, v4_add(v4_add(v4_mul(r00, t0), v4_mul(r10, t1)), v4_mul(r20, t2)));
-      v4_store3(d1 + c, v4_add(v4_add(v4_mul(r01, t0), v4_mul(r11, t1)), v4_mul(r21, t2)));
-      v4_store3(d2 + c, v4_add(v4_add(v4_mul(r02, t0), v4_mul(r12, t1)), v4_mul(r22, t2)));
+      mjtNum4 o0 = v4_add(v4_add(v4_mul(r00, t0), v4_mul(r10, t1)), v4_mul(r20, t2));
+      mjtNum4 o1 = v4_add(v4_add(v4_mul(r01, t0), v4_mul(r11, t1)), v4_mul(r21, t2));
+      mjtNum4 o2 = v4_add(v4_add(v4_mul(r02, t0), v4_mul(r12, t1)), v4_mul(r22, t2));
+      v4_store3(d0 + c, o0);
+      v4_store3(d1 + c, o1);
+      v4_store3(d2 + c, o2);
+      if (b > a) {
+        mjtNum b0[4], b1[4], b2[4];
+        v4_store(b0, o0);
+        v4_store(b1, o1);
+        v4_store(b2, o2);
+        int ca = 3*a;
+        mjtNum* restrict tb0 = dst + (3*b+0)*dim_e + ca;
+        mjtNum* restrict tb1 = dst + (3*b+1)*dim_e + ca;
+        mjtNum* restrict tb2 = dst + (3*b+2)*dim_e + ca;
+        tb0[0] = b0[0]; tb0[1] = b1[0]; tb0[2] = b2[0];
+        tb1[0] = b0[1]; tb1[1] = b1[1]; tb1[2] = b2[1];
+        tb2[0] = b0[2]; tb2[1] = b1[2]; tb2[2] = b2[2];
+      }
     }
   }
 }
@@ -1541,8 +1554,9 @@ static void mjd_flexInterp_kernel(const mjModel* m, mjData* d,
     }
 
     int order = m->flex_interp[f];
-    int shell_mode = order < 0;
-    order = order < 0 ? -order : order;
+    if (order <= 0) {
+      continue;
+    }
 
     int cx = m->flex_cellnum[3*f+0];
     int cy = m->flex_cellnum[3*f+1];
@@ -1551,17 +1565,8 @@ static void mjd_flexInterp_kernel(const mjModel* m, mjData* d,
     int nz_g = cz * order + 1;
 
     const int* bodyid = m->flex_nodebodyid + m->flex_nodeadr[f];
-
-    // determine element type: 2D boundary quads (shell) or 3D cells (volume)
-    int npe;
-    int nelem_fe;
-    if (shell_mode) {
-      npe = (order+1)*(order+1);
-      nelem_fe = 2*(cy*cz + cx*cz + cx*cy);
-    } else {
-      npe = (order+1)*(order+1)*(order+1);
-      nelem_fe = cx * cy * cz;
-    }
+    int npe = (order+1)*(order+1)*(order+1);
+    int nelem_fe = cx * cy * cz;
     int dim_e = 3 * npe;
 
     // fast path: every node sits on a fixed body (0 dofs) or simple 3-DOF slider body
@@ -1615,42 +1620,31 @@ static void mjd_flexInterp_kernel(const mjModel* m, mjData* d,
       // get element stiffness
       const mjtNum* k_elem = K + (size_t)fe * dim_e * dim_e;
 
-      // skip empty elements in volume mode: stiffness buffer is zero-initialized at compile time
-      // (user_model.cc), and non-empty 3D cells have strictly positive diagonal; shells have no
-      // empty cells and their x-normal faces (faces 0 and 1) have k_elem[0] == 0
-      if (!shell_mode && k_elem[0] == 0) {
+      // skip empty elements: stiffness buffer is zero-initialized at compile time
+      if (k_elem[0] == 0) {
+        if (K_rot_out) {
+          mju_zero(K_rot_out + (size_t)stiffnessadr + (size_t)fe * dim_e * dim_e, dim_e * dim_e);
+        }
         continue;
       }
 
       // use cached K_rot or compute from scratch
-      int gindices[125];  // element node indices (max npe = 125 for quadratic 3D)
+      int gindices[FLEX_MAX_NPE];  // element node indices (max npe = 125 for quartic 3D)
       size_t krot_adr = (size_t)stiffnessadr + (size_t)fe * dim_e * dim_e;
       const mjtNum* kmat = NULL;
       if (K_rot_cache) {
         kmat = K_rot_cache + krot_adr;
-
-        // recompute gindices (index-only, no rotation)
-        if (shell_mode) {
-          mju_flexGatherFaceState(order, cx, cy, cz, fe, NULL, NULL, NULL,
-                                  NULL, NULL, NULL, gindices, NULL);
-        } else {
-          flexCellNodeIndices(gindices, order, cy, cz, ny_g, nz_g, fe);
-        }
+        flexCellNodeIndices(gindices, order, cy, cz, ny_g, nz_g, fe);
       } else {
         // gather element-local node positions and rotation
         const mjtNum* xpos0 = m->flex_node0 + 3*m->flex_nodeadr[f];
         mjtNum quat[4];
         int* gidx_out = res ? gindices : NULL;
-        if (shell_mode) {
-          mju_flexGatherFaceState(order, cx, cy, cz, fe, xpos, NULL, xpos0,
-                                  xpos_c, NULL, NULL, gidx_out, quat);
-        } else {
-          int ci = fe / (cy*cz);
-          int cj = (fe / cz) % cy;
-          int ck = fe % cz;
-          mju_flexGatherCellState(order, cy, cz, ci, cj, ck, xpos, NULL, xpos0,
-                                  xpos_c, NULL, NULL, gidx_out, quat);
-        }
+        int ci = fe / (cy*cz);
+        int cj = (fe / cz) % cy;
+        int ck = fe % cz;
+        mju_flexGatherCellState(order, cy, cz, ci, cj, ck, xpos, NULL, xpos0,
+                                xpos_c, NULL, NULL, gidx_out, quat);
 
         // compute unscaled K_rot = RT * K_elem * R directly into K_rot_out or K_rot_cell
         mjtNum* kdst = K_rot_out ? (K_rot_out + krot_adr) : K_rot_cell;
@@ -1732,8 +1726,8 @@ static void mjd_flexInterp_kernel(const mjModel* m, mjData* d,
         }
 
         // res += J'*K_rot*J*vec
-        addJTBJ_mulSparse(m, d, res, vec, J_rownnz, J_rowadr, J_colind,
-                          J_val, kgen, dim_e);
+        addJTBJMulSparse(d, res, vec, J_rownnz, J_rowadr, J_colind,
+                         J_val, kgen, dim_e);
       }
 
     }
@@ -1773,8 +1767,9 @@ void mjd_flexInterp_cacheKrot(const mjModel* m, mjData* d, mjtNum* K_rot_out) {
 void mjd_flexBend_mulRange(const mjModel* m, mjData* d, mjtNum* res, const mjtNum* vec,
                            mjtNum s1, mjtNum s2, int first, int last) {
   for (int f = first; f < last; f++) {
-    // skip interp, rigid, or non-2D
-    if (m->flex_interp[f] || m->flex_rigid[f] || m->flex_dim[f] != 2) {
+    int is_cage = m->flex_interp[f] < 0;
+    // skip volume interp, rigid, or non-2D standard flex
+    if (m->flex_interp[f] > 0 || m->flex_rigid[f] || (!is_cage && m->flex_dim[f] != 2)) {
       continue;
     }
 
@@ -1788,17 +1783,27 @@ void mjd_flexBend_mulRange(const mjModel* m, mjData* d, mjtNum* res, const mjtNu
       continue;
     }
 
-    int vertnum = m->flex_vertnum[f];
-    int edgenum = m->flex_edgenum[f];
-    int elemnum = m->flex_elemnum[f];
-    int edgeadr = m->flex_edgeadr[f];
-    const mjtNum* xpos = d->flexvert_xpos + 3*m->flex_vertadr[f];
+    int vertnum = is_cage ? m->flex_nodenum[f] : m->flex_vertnum[f];
+    int edgenum = is_cage ? mj_flexCageEdgeNum(m, f) : m->flex_edgenum[f];
+    int elemnum = is_cage ? mj_flexCageElemNum(m, f) : m->flex_elemnum[f];
     const mjtNum* M_base = m->flex_bending + bendingadr + edgenum;
-    const int* fedge = m->flex_edge + 2*edgeadr;
-    const int* fflap = m->flex_edgeflap + 2*edgeadr;
-    const int* eedges = m->flex_elemedge + m->flex_elemedgeadr[f];
 
     mj_markStack(d);
+    const int* fedge = m->flex_edge + 2*m->flex_edgeadr[f];
+    const int* fflap = m->flex_edgeflap + 2*m->flex_edgeadr[f];
+    const int* eedges = m->flex_elemedge + m->flex_elemedgeadr[f];
+    if (is_cage) {
+      int *ce = NULL, *cf = NULL, *cee = NULL;
+      mj_flexCageTopoStack(m, d, f, NULL, &cee, &ce, &cf);
+      fedge = ce;
+      fflap = cf;
+      eedges = cee;
+    }
+    mjtNum* xpos = is_cage ? mjSTACKALLOC(d, 3*vertnum, mjtNum)
+                           : (d->flexvert_xpos + 3*m->flex_vertadr[f]);
+    if (is_cage) {
+      mju_flexGatherState(m, d, f, xpos, NULL);
+    }
     mjtNum* wvec = mjSTACKALLOC(d, 3*vertnum, mjtNum);
     mjtNum* wres = mjSTACKALLOC(d, 3*vertnum, mjtNum);
     mjtNum* gdotv = mjSTACKALLOC(d, edgenum, mjtNum);
@@ -1807,7 +1812,11 @@ void mjd_flexBend_mulRange(const mjModel* m, mjData* d, mjtNum* res, const mjtNu
     mju_zero(gdotv, edgenum);
     mju_zero(tau, edgenum);
 
-    mj_flexGather(m, d, f, wvec, vec);
+    if (is_cage) {
+      mj_flexNodeGather(m, d, f, wvec, vec);
+    } else {
+      mj_flexGather(m, d, f, wvec, vec);
+    }
 
     // pass 1: dihedral gradient dot product g_e . wvec per interior edge
     for (int e = 0; e < edgenum; e++) {
@@ -1832,9 +1841,9 @@ void mjd_flexBend_mulRange(const mjModel* m, mjData* d, mjtNum* res, const mjtNu
     // pass 2: accumulate edge torques tau += M_T * gdotv_T per triangle
     for (int t = 0; t < elemnum; t++) {
       const mjtNum* Mt = M_base + mjSHELL_BEND_SIZE*t;
-      int e0 = eedges[3*t + 0];
-      int e1 = eedges[3*t + 1];
-      int e2 = eedges[3*t + 2];
+      int e0 = eedges[3*t+0];
+      int e1 = eedges[3*t+1];
+      int e2 = eedges[3*t+2];
       mjtNum q0 = gdotv[e0], q1 = gdotv[e1], q2 = gdotv[e2];
       tau[e0] += Mt[0]*q0 + Mt[1]*q1 + Mt[2]*q2;
       tau[e1] += Mt[1]*q0 + Mt[3]*q1 + Mt[4]*q2;
@@ -1863,21 +1872,21 @@ void mjd_flexBend_mulRange(const mjModel* m, mjData* d, mjtNum* res, const mjtNu
       }
     }
 
-    mj_flexScatter(m, d, f, res, wres, scale);
+    if (is_cage) {
+      mj_flexNodeScatter(m, d, f, res, wres, scale);
+    } else {
+      mj_flexScatter(m, d, f, res, wres, scale);
+    }
 
     mj_freeStack(d);
   }
 }
 
 
-// precompute dihedral gradients for all interior edges of 2D flex f on caller's stack buffers
-static void shellBendEdgeGrads(const mjModel* m, const mjData* d, int f,
+// precompute dihedral gradients for all interior edges of a 2D shell or cage on stack buffers
+static void shellBendEdgeGrads(const mjtNum* xpos, int edgenum,
+                               const int* fedge, const int* fflap,
                                mjtNum* grads, mjtByte* valid) {
-  int edgenum = m->flex_edgenum[f];
-  int edgeadr = m->flex_edgeadr[f];
-  const mjtNum* xpos = d->flexvert_xpos + 3*m->flex_vertadr[f];
-  const int* fedge = m->flex_edge + 2*edgeadr;
-  const int* fflap = m->flex_edgeflap + 2*edgeadr;
   for (int e = 0; e < edgenum; e++) {
     valid[e] = 0;
     const int* flap = fflap + 2*e;
@@ -1945,22 +1954,20 @@ static int shellBendTriPatch(const int elem[3], const int eedge[3],
 }
 
 
+// compute res += (s1 + s2*damping) * K_bend * vec for all standard 2D flexes
 void mjd_flexBend_mul(const mjModel* m, mjData* d, mjtNum* res, const mjtNum* vec,
                       mjtNum s1, mjtNum s2) {
   mjd_flexBend_mulRange(m, d, res, vec, s1, s2, 0, m->nflex);
 }
 
 
-// Jacobian J (nvrt x 3*nvrt) and weight W = s1*Wk + s2*damping*Wd of 1D rod hinge h of flex f, a
-// single hinge (nvrt = 3, kb space) or a hinge pair (nvrt = 4, om space), so that the stiffness is
-// J'WJ; returns 0 if the hinge is degenerate
 // weights Wk, Wd (9 x nhinge each, kb space) of all hinges of the 1D DER rod chain of flex f,
 // evaluated once on the mjData stack (the caller marks and frees it); NULL if not handled by
 // mj_rodChain
 static mjtNum* rodChainWeights(const mjModel* m, mjData* d, int f, mjtNum s1, mjtNum s2) {
   const mjtNum* b = m->flex_bending + m->flex_bendingadr[f];
   int nhinge = (int)b[0];
-  if (nhinge <= 0 || b[1 + 3] >= 0) {
+  if (nhinge <= 0 || b[1+3] >= 0) {
     return NULL;
   }
   mjtNum* W = mjSTACKALLOC(d, 18*nhinge, mjtNum);
@@ -1973,9 +1980,12 @@ static mjtNum* rodChainWeights(const mjModel* m, mjData* d, int f, mjtNum s1, mj
 }
 
 
+// Jacobian J (nvrt x 3*nvrt) and weight W = s1*Wk + s2*damping*Wd of 1D rod hinge h of flex f, a
+// single hinge (nvrt = 3, kb space) or a hinge pair (nvrt = 4, om space), so that the stiffness is
+// J'WJ; returns 0 if the hinge is degenerate
 // chain: weights of the chain of flex f from rodChainWeights, or NULL
 static int rodHingeWeight(const mjModel* m, const mjData* d, int f, int h, mjtNum s1, mjtNum s2,
-                          const mjtNum* chain, int v[4], int* nvrt, mjtNum J[48],
+                          const mjtNum* chain, int has_twist, int v[4], int* nvrt, mjtNum J[48],
                           mjtNum W[16]) {
   const mjtNum* hinge = m->flex_bending + m->flex_bendingadr[f] + 1 + mjROD_HINGE_SIZE*h;
   const mjtNum* xpos = d->flexvert_xpos + 3*m->flex_vertadr[f];
@@ -1993,18 +2003,19 @@ static int rodHingeWeight(const mjModel* m, const mjData* d, int f, int h, mjtNu
     if (chain) {
       int nhinge = (int)m->flex_bending[m->flex_bendingadr[f]];
       for (int i = 0; i < 9; i++) {
-        W[i] = (s1 ? s1*chain[9*h + i] : 0) + (sd ? sd*chain[9*nhinge + 9*h + i] : 0);
+        W[i] = (s1 ? s1*chain[9*h+i] : 0) + (sd ? sd*chain[9*nhinge + 9*h + i] : 0);
       }
       *nvrt = n;
       return 1;
     }
-    mj_rodHingeWeights(NULL, Wk, Wd, kb, hinge[4], hinge[6]);
+    mj_rodHingeWeights(NULL, Wk, Wd, kb, hinge[4], mj_rodSingleKb0(m, d, f, hinge, has_twist));
   } else {
-    mjtNum om[4];
+    mjtNum om[4], prm[4];
     if (!mj_rodPair(xpos + 3*v[0], xpos + 3*v[1], xpos + 3*v[2], xpos + 3*v[3], om, J)) {
       return 0;
     }
-    mj_rodPairWeights(NULL, Wk, Wd, om, hinge[4], hinge[5], hinge + 6);
+    mj_rodPairPrm(m, d, f, h, hinge, has_twist, prm);
+    mj_rodPairWeights(NULL, Wk, Wd, om, hinge[4], hinge[5], prm);
   }
   for (int i = 0; i < n*n; i++) {
     W[i] = s1*Wk[i] + sd*Wd[i];
@@ -2042,9 +2053,9 @@ static mjtNum rodHingeTorsionRow(const mjModel* m, const mjData* d, int f, int h
   }
   mjtNum inv0 = 0.5 / l0, inv1 = 0.5 / l1;
   for (int c = 0; c < 3; c++) {
-    j_psi[0 + c] = -kb[c] * inv0;
-    j_psi[3 + c] =  kb[c] * (inv0 - inv1);
-    j_psi[6 + c] =  kb[c] * inv1;
+    j_psi[0+c] = -kb[c] * inv0;
+    j_psi[3+c] =  kb[c] * (inv0 - inv1);
+    j_psi[6+c] =  kb[c] * inv1;
   }
   return scale;
 }
@@ -2053,10 +2064,10 @@ static mjtNum rodHingeTorsionRow(const mjModel* m, const mjData* d, int f, int h
 // world-space stiffness (3*nvrt x 3*nvrt) of 1D rod hinge h of flex f: J'(s1*Wk + s2*damping*Wd)J,
 // with block (i, j) at rows 3i..3i+2 and columns 3j..3j+2; returns 0 if the hinge is degenerate
 static int rodHingeStiffness(const mjModel* m, const mjData* d, int f, int h,
-                             mjtNum s1, mjtNum s2, const mjtNum* chain, int v[4], int* nvrt,
-                             mjtNum K[144]) {
+                             mjtNum s1, mjtNum s2, const mjtNum* chain, int has_twist, int v[4],
+                             int* nvrt, mjtNum K[144]) {
   mjtNum J[48], W[16];
-  if (!rodHingeWeight(m, d, f, h, s1, s2, chain, v, nvrt, J, W)) {
+  if (!rodHingeWeight(m, d, f, h, s1, s2, chain, has_twist, v, nvrt, J, W)) {
     return 0;
   }
 
@@ -2081,8 +2092,8 @@ static int rodHingeStiffness(const mjModel* m, const mjData* d, int f, int h,
 
 // compute res += K_rod * vec for 1D rod bending of flex f, applying J'(W(J vec)) per hinge
 // without forming the hinge stiffness, see rodHingeWeight
-static void flexRod_mul(const mjModel* m, mjData* d, int f, mjtNum* res, const mjtNum* vec,
-                        mjtNum s1, mjtNum s2) {
+static void flexRodMul(const mjModel* m, mjData* d, int f, mjtNum* res, const mjtNum* vec,
+                       mjtNum s1, mjtNum s2) {
   int nvert = m->flex_vertnum[f];
   int nhinge = (int)m->flex_bending[m->flex_bendingadr[f]];
   mj_markStack(d);
@@ -2091,11 +2102,12 @@ static void flexRod_mul(const mjModel* m, mjData* d, int f, mjtNum* res, const m
   mj_flexGather(m, d, f, wvec, vec);
   mju_zero(wres, 3*nvert);
   const mjtNum* chain = rodChainWeights(m, d, f, s1, s2);
+  int has_twist = chain ? 1 : mj_rodHasTwist(m, f);
 
   for (int h = 0; h < nhinge; h++) {
     int v[4], n;
     mjtNum J[48], W[16];
-    if (!rodHingeWeight(m, d, f, h, s1, s2, chain, v, &n, J, W)) {
+    if (!rodHingeWeight(m, d, f, h, s1, s2, chain, has_twist, v, &n, J, W)) {
       continue;
     }
 
@@ -2155,22 +2167,45 @@ void mjd_flexStretch_mulRange(const mjModel* m, mjData* d, mjtNum* res, const mj
   for (int f = first; f < last; f++) {
     // 1D rod bending
     if (flexRod_active(m, f)) {
-      flexRod_mul(m, d, f, res, vec, s1, s2);
+      flexRodMul(m, d, f, res, vec, s1, s2);
       continue;
     }
 
-    // skip interp, rigid, or 1D
-    if (m->flex_interp[f] || m->flex_rigid[f] || m->flex_dim[f] < 2) {
+    int is_cage = m->flex_interp[f] < 0;
+    // skip volume interp, rigid, or 1D
+    if (m->flex_interp[f] > 0 || m->flex_rigid[f] || (!is_cage && m->flex_dim[f] < 2)) {
       continue;
     }
 
-    int stiffnessadr = m->flex_stiffnessadr[f];
-    if (stiffnessadr < 0 || m->flex_stiffness[stiffnessadr] == 0) {
+    if (!mj_flexHasStiffness(m, f)) {
       continue;
     }
 
     mjtNum scale = s1 + s2 * mj_effFlexDamping(m, f);
     if (!scale) {
+      continue;
+    }
+
+    if (is_cage) {
+      int nnode = m->flex_nodenum[f];
+      int ncg = mj_flexCageEdgeNum(m, f);
+      mj_markStack(d);
+      int *cel = NULL, *cee = NULL, *ceg = NULL;
+      mj_flexCageTopoStack(m, d, f, &cel, &cee, &ceg, NULL);
+      mjtNum* rest = mjSTACKALLOC(d, ncg, mjtNum);
+      mj_flexCageEdgeLen0(m, f, ceg, ncg, rest);
+      mjtNum* xpos = mjSTACKALLOC(d, 3*nnode, mjtNum);
+      mjtNum* diag = mjSTACKALLOC(d, 6*nnode, mjtNum);
+      mjtNum* offdiag = mjSTACKALLOC(d, 9*ncg, mjtNum);
+      mjtNum* wvec = mjSTACKALLOC(d, 3*nnode, mjtNum);
+      mjtNum* wres = mjSTACKALLOC(d, 3*nnode, mjtNum);
+      mju_flexGatherState(m, d, f, xpos, NULL);
+      mj_flexNodeGather(m, d, f, wvec, vec);
+      mju_zero(wres, 3*nnode);
+      mj_flexCageHessian(m, d, f, xpos, cel, cee, ceg, rest, diag, offdiag);
+      mj_flexCageHessianMul(m, f, ceg, ncg, diag, offdiag, wres, wvec, scale);
+      mj_flexNodeScatter(m, d, f, res, wres, 1);
+      mj_freeStack(d);
       continue;
     }
 
@@ -2189,15 +2224,16 @@ void mjd_flexStretch_mulRange(const mjModel* m, mjData* d, mjtNum* res, const mj
 }
 
 
+// compute res += (s1 + s2*damping) * K_stretch * vec for all standard flexes
 void mjd_flexStretch_mul(const mjModel* m, mjData* d, mjtNum* res, const mjtNum* vec,
                          mjtNum s1, mjtNum s2) {
   mjd_flexStretch_mulRange(m, d, res, vec, s1, s2, 0, m->nflex);
 }
 
 
-// returns true if the interpolated flex is processed by mjd_flexInterp_mul
+// returns true if the volumetric interpolated flex is processed by mjd_flexInterp_mul
 mjtBool mjd_flexInterp_processed(const mjModel* m, int f) {
-  if (!m->flex_interp[f]) {
+  if (m->flex_interp[f] <= 0) {
     return 0;
   }
   // strain constraints present: stiffness handled by the constraint solver
@@ -2239,32 +2275,22 @@ mjtBool mjd_flexInterpAssemblable(const mjModel* m) {
 }
 
 
-// element walk shared by the interp assembly passes: geometry of interp finite elements
-// (mirrors mjd_flexInterp_kernel; index-only gather calls)
+// element walk shared by the volumetric interp assembly passes
 #define FLEXINTERP_WALK(f, body)                                             \
   {                                                                          \
     int order_ = m->flex_interp[f];                                          \
-    int shell_ = order_ < 0;                                                 \
-    order_ = order_ < 0 ? -order_ : order_;                                  \
     int cx_ = m->flex_cellnum[3 * (f) + 0];                                  \
     int cy_ = m->flex_cellnum[3 * (f) + 1];                                  \
     int cz_ = m->flex_cellnum[3 * (f) + 2];                                  \
     int ny_g_ = cy_ * order_ + 1;                                            \
     int nz_g_ = cz_ * order_ + 1;                                            \
-    int npe = shell_ ? (order_ + 1) * (order_ + 1)                           \
-                     : (order_ + 1) * (order_ + 1) * (order_ + 1);           \
-    int nelem_fe_ =                                                          \
-        shell_ ? 2 * (cy_ * cz_ + cx_ * cz_ + cx_ * cy_) : cx_ * cy_ * cz_;  \
+    int npe = (order_ + 1) * (order_ + 1) * (order_ + 1);                    \
+    int nelem_fe_ = cx_ * cy_ * cz_;                                         \
     const mjtNum* K_ = m->flex_stiffness + m->flex_stiffnessadr[f];          \
-    int gindices[125];                                                       \
+    int gindices[FLEX_MAX_NPE];                                              \
     for (int fe = 0; fe < nelem_fe_; fe++) {                                 \
-      if (!shell_ && K_[(size_t)fe * 3 * npe * 3 * npe] == 0) continue;      \
-      if (shell_) {                                                          \
-        mju_flexGatherFaceState(order_, cx_, cy_, cz_, fe, NULL, NULL, NULL, \
-                                NULL, NULL, NULL, gindices, NULL);           \
-      } else {                                                               \
-        flexCellNodeIndices(gindices, order_, cy_, cz_, ny_g_, nz_g_, fe);   \
-      }                                                                      \
+      if (K_[(size_t)fe * 3 * npe * 3 * npe] == 0) continue;                 \
+      flexCellNodeIndices(gindices, order_, cy_, cz_, ny_g_, nz_g_, fe);     \
       body                                                                   \
     }                                                                        \
   }
@@ -2279,6 +2305,7 @@ mjtBool mjd_flexPassiveContact_any(const mjModel* m) {
   }
   return 0;
 }
+
 
 // does ANY flex contribute assemblable implicit stiffness? (cheap existence check for the
 // solver gate: bending or stretch stiffness on a standard flex, or -- when Krot will be
@@ -2304,20 +2331,21 @@ mjtBool mjd_flexStiff_activeGen(const mjModel* m, int f, int flg_bend, int flg_s
   if (flexRod_active(m, f)) {
     return flg_stretch && (flg_general || mj_flexSimple(m, f));
   }
-  if (m->flex_interp[f] || m->flex_rigid[f] || m->flex_dim[f] < 2 ||
+  if (m->flex_interp[f] > 0 || m->flex_rigid[f] || (m->flex_interp[f] == 0 && m->flex_dim[f] < 2) ||
       (!flg_general && !mj_flexSimple(m, f))) {
     return 0;
   }
   int bend = flg_bend && m->flex_bendingadr[f] >= 0;
-  int stretch = flg_stretch && m->flex_stiffnessadr[f] >= 0 &&
-                m->flex_stiffness[m->flex_stiffnessadr[f]] != 0;
+  int stretch = flg_stretch && mj_flexHasStiffness(m, f);
   return bend || stretch;
 }
 
 
+// does this simple standard flex contribute implicit stiffness under the given term flags?
 mjtBool mjd_flexStiff_active(const mjModel* m, int f, int flg_bend, int flg_stretch) {
   return mjd_flexStiff_activeGen(m, f, flg_bend, flg_stretch, 0);
 }
+
 
 // The flex-contact law (see engine_derivative.h). lam/k is taken as 0 when the multiplier is,
 // so a massless pair (k = 0) yields no force rather than a NaN.
@@ -2327,6 +2355,7 @@ mjtNum mjd_flexContactSlack(mjtNum k, mjtNum gap, mjtNum lam) {
 }
 
 
+// residual gap - s - lam/k of the flex-contact law (see engine_derivative.h)
 mjtNum mjd_flexContactResidual(mjtNum k, mjtNum gap, mjtNum s, mjtNum lam) {
   return gap - s - (lam ? lam/k : 0);
 }
@@ -2342,6 +2371,7 @@ mjtNum mjd_flexContactFriction(mjtNum mu, mjtNum fn, mjtNum vt, mjtNum cmax) {
 }
 
 
+// point mass of body if welded to a 3-dof body, 0 otherwise
 static mjtNum flexBodyMass(const mjModel* m, const mjData* d, int body) {
   if (body < 0) {
     return 0;
@@ -2355,6 +2385,7 @@ static mjtNum flexBodyMass(const mjModel* m, const mjData* d, int body) {
 }
 
 
+// point mass of global flex vertex gv, 0 when pinned
 mjtNum mjd_flexVertMass(const mjModel* m, const mjData* d, int gv) {
   return flexBodyMass(m, d, m->flex_vertbodyid[gv]);
 }
@@ -2368,7 +2399,7 @@ mjtNum mjd_flexContactScale(const mjModel* m, const mjData* d, int f) {
     int nstart = m->flex_nodeadr[f];
     int ndyn = 0;
     for (int j=0; j < m->flex_nodenum[f]; j++) {
-      int b = m->flex_nodebodyid[nstart + j];
+      int b = m->flex_nodebodyid[nstart+j];
       if (b >= 0 && m->body_dofnum[m->body_weldid[b]] == 3) {
         ndyn++;
       }
@@ -2440,6 +2471,7 @@ static mjtNum flexContactWeight(const mjModel* m, const mjContact* con, int side
 }
 
 
+// passive contact stiffness of a pair (see engine_derivative.h)
 mjtNum mjd_flexContactStiffness(const mjModel* m, const mjData* d, const mjContact* con,
                                 const mjtNum* flex_scale, const int side_nb[2],
                                 const int* const side_bid[2],
@@ -2543,9 +2575,34 @@ static inline int flexStiffFindBlock(const int* neigh, const int* nadr, int si, 
 
 // add scaled 3x3 block h (or h^T when trans != 0), optionally rotated by R_i^T * h * R_j,
 // into three destination CSR rows r0..r2
-static inline void flexAddRotBlock3x3(mjtNum* r0, mjtNum* r1, mjtNum* r2, const mjtNum* h,
-                                      const mjtNum* R_i, const mjtNum* R_j, int eye,
-                                      mjtNum scale, int trans) {
+static mjALWAYS_INLINE void flexAddRotBlock3x3(mjtNum* restrict r0, mjtNum* restrict r1,
+                                               mjtNum* restrict r2, const mjtNum* restrict h,
+                                               const mjtNum* R_i, const mjtNum* R_j, int eye,
+                                               mjtNum scale, int trans) {
+  if (eye) {
+    if (!trans) {
+      if (scale == 1) {
+        r0[0] += h[0]; r0[1] += h[1]; r0[2] += h[2];
+        r1[0] += h[3]; r1[1] += h[4]; r1[2] += h[5];
+        r2[0] += h[6]; r2[1] += h[7]; r2[2] += h[8];
+      } else {
+        r0[0] += scale*h[0]; r0[1] += scale*h[1]; r0[2] += scale*h[2];
+        r1[0] += scale*h[3]; r1[1] += scale*h[4]; r1[2] += scale*h[5];
+        r2[0] += scale*h[6]; r2[1] += scale*h[7]; r2[2] += scale*h[8];
+      }
+    } else {
+      if (scale == 1) {
+        r0[0] += h[0]; r0[1] += h[3]; r0[2] += h[6];
+        r1[0] += h[1]; r1[1] += h[4]; r1[2] += h[7];
+        r2[0] += h[2]; r2[1] += h[5]; r2[2] += h[8];
+      } else {
+        r0[0] += scale*h[0]; r0[1] += scale*h[3]; r0[2] += scale*h[6];
+        r1[0] += scale*h[1]; r1[1] += scale*h[4]; r1[2] += scale*h[7];
+        r2[0] += scale*h[2]; r2[1] += scale*h[5]; r2[2] += scale*h[8];
+      }
+    }
+    return;
+  }
   mjtNum buf[9];
   const mjtNum* src = h;
   if (trans) {
@@ -2554,21 +2611,17 @@ static inline void flexAddRotBlock3x3(mjtNum* r0, mjtNum* r1, mjtNum* r2, const 
     buf[6] = h[2]; buf[7] = h[5]; buf[8] = h[8];
     src = buf;
   }
-  mjtNum blkd[9];
-  if (!eye) {
-    mjtNum tmp[9];
-    mji_mulMatMat3(tmp, src, R_j);
-    mji_mulMatTMat3(blkd, R_i, tmp);
-    src = blkd;
-  }
+  mjtNum tmp[9], blkd[9];
+  mji_mulMatMat3(tmp, src, R_j);
+  mji_mulMatTMat3(blkd, R_i, tmp);
   if (scale == 1) {
-    mji_addTo3(r0, src);
-    mji_addTo3(r1, src + 3);
-    mji_addTo3(r2, src + 6);
+    mji_addTo3(r0, blkd);
+    mji_addTo3(r1, blkd + 3);
+    mji_addTo3(r2, blkd + 6);
   } else {
-    mji_addToScl3(r0, src, scale);
-    mji_addToScl3(r1, src + 3, scale);
-    mji_addToScl3(r2, src + 6, scale);
+    mji_addToScl3(r0, blkd, scale);
+    mji_addToScl3(r1, blkd + 3, scale);
+    mji_addToScl3(r2, blkd + 6, scale);
   }
 }
 
@@ -2587,10 +2640,55 @@ static void flexScatterInterpElemSimple(const mjData* d, mjtNum* restrict val,
                                         const int* gindices, int na) {
   int dim_e = 3*npe;
 
-  // map element-local nodes to active body slots (-1 for pinned nodes)
-  int sidx[125];
+  // map element-local nodes to active body slots (-1 for pinned nodes); check if sorted & all-eye
+  int sidx[FLEX_MAX_NPE];
+  int cell_eye = 1, sorted = 1, prev_s = -1;
   for (int n=0; n < npe; n++) {
-    sidx[n] = nslot[na + gindices[n]];
+    int s = nslot[na + gindices[n]];
+    sidx[n] = s;
+    if (s >= 0) {
+      if (!slot_eye[s]) cell_eye = 0;
+      if (s < prev_s) sorted = 0;
+      prev_s = s;
+    }
+  }
+
+  // fast path: identity-slide axes for all active nodes of this cell
+  if (cell_eye) {
+    for (int i=0; i < npe; i++) {
+      int si = sidx[i];
+      if (si < 0) continue;
+      int dsi = vdof[si];
+      mjtNum* restrict r0 = val + rowadr[dsi+0];
+      mjtNum* restrict r1 = val + rowadr[dsi+1];
+      mjtNum* restrict r2 = val + rowadr[dsi+2];
+      const mjtNum* restrict k0 = kb + (3*i+0)*dim_e;
+      const mjtNum* restrict k1 = kb + (3*i+1)*dim_e;
+      const mjtNum* restrict k2 = kb + (3*i+2)*dim_e;
+      if (sorted) {
+        const int* restrict nb = neigh + nadr[si];
+        int pos = 0;
+        for (int j=0; j < npe; j++) {
+          int sj = sidx[j];
+          if (sj < 0) continue;
+          while (nb[pos] < sj) pos++;
+          int p3 = 3*pos, c = 3*j;
+          r0[p3+0] += iscale*k0[c+0]; r0[p3+1] += iscale*k0[c+1]; r0[p3+2] += iscale*k0[c+2];
+          r1[p3+0] += iscale*k1[c+0]; r1[p3+1] += iscale*k1[c+1]; r1[p3+2] += iscale*k1[c+2];
+          r2[p3+0] += iscale*k2[c+0]; r2[p3+1] += iscale*k2[c+1]; r2[p3+2] += iscale*k2[c+2];
+        }
+      } else {
+        for (int j=0; j < npe; j++) {
+          int sj = sidx[j];
+          if (sj < 0) continue;
+          int p3 = 3*flexStiffFindBlock(neigh, nadr, si, sj), c = 3*j;
+          r0[p3+0] += iscale*k0[c+0]; r0[p3+1] += iscale*k0[c+1]; r0[p3+2] += iscale*k0[c+2];
+          r1[p3+0] += iscale*k1[c+0]; r1[p3+1] += iscale*k1[c+1]; r1[p3+2] += iscale*k1[c+2];
+          r2[p3+0] += iscale*k2[c+0]; r2[p3+1] += iscale*k2[c+1]; r2[p3+2] += iscale*k2[c+2];
+        }
+      }
+    }
+    return;
   }
 
   // scatter each active (i, j) 3x3 block J_i^T * (iscale * K_ij) * J_j into slot i's CSR rows
@@ -2611,10 +2709,19 @@ static void flexScatterInterpElemSimple(const mjData* d, mjtNum* restrict val,
     mjtNum4 ji00 = v4_splat(ci0[0]), ji10 = v4_splat(ci0[1]), ji20 = v4_splat(ci0[2]);
     mjtNum4 ji01 = v4_splat(ci1[0]), ji11 = v4_splat(ci1[1]), ji21 = v4_splat(ci1[2]);
     mjtNum4 ji02 = v4_splat(ci2[0]), ji12 = v4_splat(ci2[1]), ji22 = v4_splat(ci2[2]);
+    const int* restrict nb = neigh + nadr[si];
+    int pos = 0;
     for (int j=0; j < npe; j++) {
       int sj = sidx[j];
       if (sj < 0) continue;
-      int p3 = 3*flexStiffFindBlock(neigh, nadr, si, sj), c = 3*j;
+      int p3;
+      if (sorted) {
+        while (nb[pos] < sj) pos++;
+        p3 = 3*pos;
+      } else {
+        p3 = 3*flexStiffFindBlock(neigh, nadr, si, sj);
+      }
+      int c = 3*j;
       if (eye_i && slot_eye[sj]) {
         // identity-slide fast path: skip Jacobian projection
         mji_addToScl3(r0 + p3, k0 + c, iscale);
@@ -2660,23 +2767,24 @@ static void flexScatterInterpElemSimple(const mjData* d, mjtNum* restrict val,
 // Phase 2: fill colind and, unless val is NULL (structure only), val (rownnz/rowadr must come from
 // phase 1).
 // Interp flexes are assembled iff Krot (the mjd_flexInterp_cacheKrot cache) is non-NULL and
-// they qualify for the centered fast path (caller checks mjd_flexInterpAssemblable): rows on
+// they qualify for the simple slider fast path (caller checks mjd_flexInterpAssemblable): rows on
 // node body dofs, corotated 3x3 blocks, with the operator's NEGATED sign convention folded in
 // so one CSR replaces all three matrix-free operators uniformly.
-static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, int* rowadr,
-                                    int* colind, mjtNum* val, mjtNum s1, mjtNum s2,
-                                    int flg_bend, int flg_stretch, const mjtNum* Krot,
-                                    int** colind_out, mjtNum** val_out) {
+static int flexStiffAssembleSimple(const mjModel* m, mjData* d, int* rownnz, int* rowadr,
+                                   int* colind, mjtNum* val, mjtNum s1, mjtNum s2,
+                                   int flg_bend, int flg_stretch, const mjtNum* Krot,
+                                   int** colind_out, mjtNum** val_out) {
   int nv = m->nv;
   mj_markStack(d);
 
   // cache active flex flags once (avoids repeated O(nflexvert) mj_flexSimple scans)
   mjtByte* active = mjSTACKALLOC(d, m->nflex > 0 ? m->nflex : 1, mjtByte);
   mjtByte* interp_proc = Krot ? mjSTACKALLOC(d, m->nflex > 0 ? m->nflex : 1, mjtByte) : NULL;
-  int any_std = 0;
+  int any_std = 0, any_cage = 0;
   for (int f = 0; f < m->nflex; f++) {
     active[f] = mjd_flexStiff_active(m, f, flg_bend, flg_stretch);
-    any_std |= active[f];
+    any_std |= active[f] && (m->flex_interp[f] == 0);
+    any_cage |= active[f] && (m->flex_interp[f] < 0);
     if (interp_proc) {
       interp_proc[f] = mjd_flexInterp_processed(m, f);
     }
@@ -2692,6 +2800,16 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
     if (!active[f]) {
       continue;
     }
+    if (m->flex_interp[f] < 0) {
+      const int* bodyid = m->flex_nodebodyid + m->flex_nodeadr[f];
+      for (int ln = 0; ln < m->flex_nodenum[f]; ln++) {
+        int b = m->body_weldid[bodyid[ln]];
+        if (m->body_dofnum[b] == 3) {
+          bodyslot[b] = 1;
+        }
+      }
+      continue;
+    }
     for (int lv = 0; lv < m->flex_vertnum[f]; lv++) {
       int gv = m->flex_vertadr[f] + lv;
       int b = m->body_weldid[m->flex_vertbodyid[gv]];
@@ -2701,7 +2819,7 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
     }
   }
 
-  // interp nodes participate when the caller supplies the K_rot cache (centered fast path)
+  // interp nodes participate when the caller supplies the K_rot cache (simple slider fast path)
   if (Krot) {
     for (int f = 0; f < m->nflex; f++) {
       if (!interp_proc[f]) {
@@ -2745,7 +2863,7 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
   }
 
   int* nslot = NULL;
-  if (Krot) {
+  if (Krot || any_cage) {
     nslot = mjSTACKALLOC(d, m->nflexnode > 0 ? (int)m->nflexnode : 1, int);
     for (int i = 0; i < m->nflexnode; i++) {
       int b = m->flex_nodebodyid[i];
@@ -2764,14 +2882,18 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
     }
   }
 
-  // count stencil incidence per vertex slot (with duplicates)
+  // count stencil incidence per vertex slot (with duplicates); mark[] deduplicates stretch selfs
   int* ncand = mjSTACKALLOC(d, nvert, int);
+  int* mark = mjSTACKALLOC(d, nvert, int);
   mju_zeroInt(ncand, nvert);
+  mju_fillInt(mark, -1, nvert);
   for (int f = 0; f < m->nflex; f++) {
     if (!active[f]) {
       continue;
     }
-    int dim = m->flex_dim[f], nvrt = dim + 1;
+    int is_cage = m->flex_interp[f] < 0;
+    int dim = is_cage ? 2 : m->flex_dim[f], nvrt = dim + 1;
+    const int* fslot = is_cage ? (nslot + m->flex_nodeadr[f]) : (vslot + m->flex_vertadr[f]);
     // rod hinges: 3- or 4-vertex cliques
     if (flexRod_active(m, f)) {
       const mjtNum* b = m->flex_bending + m->flex_bendingadr[f];
@@ -2779,36 +2901,64 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
         const mjtNum* hinge = b + 1 + mjROD_HINGE_SIZE*h;
         int nr = mj_rodHingeVert(hinge);
         for (int i = 0; i < nr; i++) {
-          int si = vslot[m->flex_vertadr[f] + (int)hinge[i]];
+          int si = fslot[(int)hinge[i]];
           if (si >= 0) ncand[si] += nr;
         }
       }
       continue;
     }
     // bending stencils: up-to-6-vertex patches per 2D triangle
-    if (flg_bend && dim == 2 && m->flex_bendingadr[f] >= 0) {
-      const int* elems = m->flex_elem + m->flex_elemdataadr[f];
-      const int* eedges = m->flex_elemedge + m->flex_elemedgeadr[f];
-      const int* fflap = m->flex_edgeflap + 2*m->flex_edgeadr[f];
-      for (int t = 0; t < m->flex_elemnum[f]; t++) {
+    int *cage_el = NULL, *cage_ee = NULL, *cage_ef = NULL;
+    int need_bend = flg_bend && dim == 2 && m->flex_bendingadr[f] >= 0;
+    int need_stretch = flg_stretch && mj_flexHasStiffness(m, f);
+    if (is_cage && (need_bend || need_stretch)) {
+      mj_markStack(d);
+      mj_flexCageTopoStack(m, d, f, &cage_el,
+                           need_bend ? &cage_ee : NULL,
+                           NULL,
+                           need_bend ? &cage_ef : NULL);
+    }
+    if (need_bend) {
+      int nt = is_cage ? mj_flexCageElemNum(m, f) : m->flex_elemnum[f];
+      const int* elems = is_cage ? cage_el : (m->flex_elem + m->flex_elemdataadr[f]);
+      const int* eedges = is_cage ? cage_ee : (m->flex_elemedge + m->flex_elemedgeadr[f]);
+      const int* fflap = is_cage ? cage_ef : (m->flex_edgeflap + 2*m->flex_edgeadr[f]);
+      for (int t = 0; t < nt; t++) {
         int patch[6];
         int np = mj_shellBendPatch(elems + 3*t, eedges + 3*t, fflap, patch);
         for (int i = 0; i < np; i++) {
-          int si = vslot[m->flex_vertadr[f] + patch[i]];
+          int si = fslot[patch[i]];
           if (si >= 0) ncand[si] += np;
         }
       }
     }
-    // stretch elements: (dim+1)-vertex cliques
-    if (flg_stretch && m->flex_stiffnessadr[f] >= 0 &&
-        m->flex_stiffness[m->flex_stiffnessadr[f]] != 0) {
-      const int* elem = m->flex_elem + m->flex_elemdataadr[f];
-      for (int t = 0; t < m->flex_elemnum[f]; t++) {
-        for (int i = 0; i < nvrt; i++) {
-          int si = vslot[m->flex_vertadr[f] + elem[(dim+1)*t + i]];
-          if (si >= 0) ncand[si] += nvrt;
+    // stretch elements: triangle cliques for shrink-wrapped cages; unique mesh edges + one
+    // self-entry per active endpoint otherwise (avoids repeating every edge ~5x in 3D tet meshes)
+    if (need_stretch) {
+      if (is_cage) {
+        int nelem = mj_flexCageElemNum(m, f);
+        for (int t = 0; t < nelem; t++) {
+          for (int i = 0; i < nvrt; i++) {
+            int si = fslot[cage_el[3*t + i]];
+            if (si >= 0) ncand[si] += nvrt;
+          }
+        }
+      } else {
+        int ne_f = m->flex_edgenum[f];
+        const int* fedge = m->flex_edge + 2*m->flex_edgeadr[f];
+        for (int e = 0; e < ne_f; e++) {
+          int sa = fslot[fedge[2*e]], sb = fslot[fedge[2*e+1]];
+          if (sa >= 0 && mark[sa] != f) { mark[sa] = f; ncand[sa]++; }
+          if (sb >= 0 && mark[sb] != f) { mark[sb] = f; ncand[sb]++; }
+          if (sa >= 0 && sb >= 0 && sa != sb) {
+            ncand[sa]++;
+            ncand[sb]++;
+          }
         }
       }
+    }
+    if (is_cage && (need_bend || need_stretch)) {
+      mj_freeStack(d);
     }
   }
 
@@ -2839,54 +2989,93 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
     if (!active[f]) {
       continue;
     }
-    int dim = m->flex_dim[f], nvrt = dim + 1;
+    int is_cage = m->flex_interp[f] < 0;
+    int dim = is_cage ? 2 : m->flex_dim[f], nvrt = dim + 1;
+    const int* fslot = is_cage ? (nslot + m->flex_nodeadr[f]) : (vslot + m->flex_vertadr[f]);
     if (flexRod_active(m, f)) {
       const mjtNum* b = m->flex_bending + m->flex_bendingadr[f];
       for (int h = 0; h < (int)b[0]; h++) {
         const mjtNum* hinge = b + 1 + mjROD_HINGE_SIZE*h;
         int nr = mj_rodHingeVert(hinge);
         for (int i = 0; i < nr; i++) {
-          int si = vslot[m->flex_vertadr[f] + (int)hinge[i]];
+          int si = fslot[(int)hinge[i]];
           if (si < 0) continue;
           for (int j = 0; j < nr; j++) {
-            int sj = vslot[m->flex_vertadr[f] + (int)hinge[j]];
+            int sj = fslot[(int)hinge[j]];
             if (sj >= 0) cand[cadr[si] + ncand[si]++] = sj;
           }
         }
       }
       continue;
     }
-    if (flg_bend && dim == 2 && m->flex_bendingadr[f] >= 0) {
-      const int* elems = m->flex_elem + m->flex_elemdataadr[f];
-      const int* eedges = m->flex_elemedge + m->flex_elemedgeadr[f];
-      const int* fflap = m->flex_edgeflap + 2*m->flex_edgeadr[f];
-      for (int t = 0; t < m->flex_elemnum[f]; t++) {
-        int patch[6];
+    int *cage_el = NULL, *cage_ee = NULL, *cage_ef = NULL;
+    int need_bend = flg_bend && dim == 2 && m->flex_bendingadr[f] >= 0;
+    int need_stretch = flg_stretch && mj_flexHasStiffness(m, f);
+    if (is_cage && (need_bend || need_stretch)) {
+      mj_markStack(d);
+      mj_flexCageTopoStack(m, d, f, &cage_el,
+                           need_bend ? &cage_ee : NULL,
+                           NULL,
+                           need_bend ? &cage_ef : NULL);
+    }
+    if (need_bend) {
+      int nt = is_cage ? mj_flexCageElemNum(m, f) : m->flex_elemnum[f];
+      const int* elems = is_cage ? cage_el : (m->flex_elem + m->flex_elemdataadr[f]);
+      const int* eedges = is_cage ? cage_ee : (m->flex_elemedge + m->flex_elemedgeadr[f]);
+      const int* fflap = is_cage ? cage_ef : (m->flex_edgeflap + 2*m->flex_edgeadr[f]);
+      for (int t = 0; t < nt; t++) {
+        int patch[6], ps[6], na = 0;
         int np = mj_shellBendPatch(elems + 3*t, eedges + 3*t, fflap, patch);
         for (int i = 0; i < np; i++) {
-          int si = vslot[m->flex_vertadr[f] + patch[i]];
-          if (si < 0) continue;
-          for (int j = 0; j < np; j++) {
-            int sj = vslot[m->flex_vertadr[f] + patch[j]];
-            if (sj >= 0) cand[cadr[si] + ncand[si]++] = sj;
+          int s = fslot[patch[i]];
+          if (s >= 0) ps[na++] = s;
+        }
+        for (int i = 0; i < na; i++) {
+          int si = ps[i];
+          int* dst = cand + cadr[si] + ncand[si];
+          for (int j = 0; j < na; j++) {
+            dst[j] = ps[j];
+          }
+          ncand[si] += na;
+        }
+      }
+    }
+    if (need_stretch) {
+      if (is_cage) {
+        int nelem = mj_flexCageElemNum(m, f);
+        for (int t = 0; t < nelem; t++) {
+          const int* vert = cage_el + 3*t;
+          for (int i = 0; i < nvrt; i++) {
+            int si = fslot[vert[i]];
+            if (si < 0) continue;
+            for (int j = 0; j < nvrt; j++) {
+              int sj = fslot[vert[j]];
+              if (sj >= 0) cand[cadr[si] + ncand[si]++] = sj;
+            }
+          }
+        }
+      } else {
+        int ne_f = m->flex_edgenum[f], tag = f + m->nflex;
+        const int* fedge = m->flex_edge + 2*m->flex_edgeadr[f];
+        for (int e = 0; e < ne_f; e++) {
+          int sa = fslot[fedge[2*e]], sb = fslot[fedge[2*e+1]];
+          if (sa >= 0 && mark[sa] != tag) {
+            mark[sa] = tag;
+            cand[cadr[sa] + ncand[sa]++] = sa;
+          }
+          if (sb >= 0 && mark[sb] != tag) {
+            mark[sb] = tag;
+            cand[cadr[sb] + ncand[sb]++] = sb;
+          }
+          if (sa >= 0 && sb >= 0 && sa != sb) {
+            cand[cadr[sa] + ncand[sa]++] = sb;
+            cand[cadr[sb] + ncand[sb]++] = sa;
           }
         }
       }
     }
-    if (flg_stretch && m->flex_stiffnessadr[f] >= 0 &&
-        m->flex_stiffness[m->flex_stiffnessadr[f]] != 0) {
-      const int* elem = m->flex_elem + m->flex_elemdataadr[f];
-      for (int t = 0; t < m->flex_elemnum[f]; t++) {
-        const int* vert = elem + (dim+1)*t;
-        for (int i = 0; i < nvrt; i++) {
-          int si = vslot[m->flex_vertadr[f] + vert[i]];
-          if (si < 0) continue;
-          for (int j = 0; j < nvrt; j++) {
-            int sj = vslot[m->flex_vertadr[f] + vert[j]];
-            if (sj >= 0) cand[cadr[si] + ncand[si]++] = sj;
-          }
-        }
-      }
+    if (is_cage && (need_bend || need_stretch)) {
+      mj_freeStack(d);
     }
   }
 
@@ -2912,7 +3101,6 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
   // per vertex: O(n) deduplication via marker array, then insertion sort on unique neighbors
   int* nadr = mjSTACKALLOC(d, nvert + 1, int);
   int* neigh = mjSTACKALLOC(d, cadr[nvert] > 0 ? cadr[nvert] : 1, int);
-  int* mark = mjSTACKALLOC(d, nvert, int);
   mju_fillInt(mark, -1, nvert);
   nadr[0] = 0;
   for (int s=0; s < nvert; s++) {
@@ -2991,8 +3179,8 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
       c0[3*j + 1] = cd + 1;
       c0[3*j + 2] = cd + 2;
     }
-    mju_copyInt(colind + rowadr[d0 + 1], c0, 3*nn);
-    mju_copyInt(colind + rowadr[d0 + 2], c0, 3*nn);
+    mju_copyInt(colind + rowadr[d0+1], c0, 3*nn);
+    mju_copyInt(colind + rowadr[d0+2], c0, 3*nn);
   }
 
   // structure only
@@ -3024,10 +3212,11 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
       int va = m->flex_vertadr[f];
       mj_markStack((mjData*)d);
       const mjtNum* chain = rodChainWeights(m, (mjData*)d, f, s1, s2);
+      int has_twist = chain ? 1 : mj_rodHasTwist(m, f);
       for (int h=0; h < (int)m->flex_bending[m->flex_bendingadr[f]]; h++) {
         int v[4], nr;
         mjtNum K[144];
-        if (!rodHingeStiffness(m, d, f, h, s1, s2, chain, v, &nr, K)) {
+        if (!rodHingeStiffness(m, d, f, h, s1, s2, chain, has_twist, v, &nr, K)) {
           continue;
         }
         int ndof = 3*nr;
@@ -3040,17 +3229,32 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
           mjtNum* r0 = val + rowadr[dsi+0];
           mjtNum* r1 = val + rowadr[dsi+1];
           mjtNum* r2 = val + rowadr[dsi+2];
-          for (int j=0; j < nr; j++) {
+          for (int j=i; j < nr; j++) {
             int sj = vslot[va+v[j]];
             if (sj < 0) continue;
-            int p3 = 3*flexStiffFindBlock(neigh, nadr, si, sj);
             mjtNum block[9];
             for (int r=0; r < 3; r++) {
               mji_copy3(block + 3*r, K + ndof*(3*i+r) + 3*j);
             }
-            flexAddRotBlock3x3(r0 + p3, r1 + p3, r2 + p3, block,
-                               d->xmat + 9*bi, d->xmat + 9*slotbody[sj],
-                               eye_i && slot_eye[sj], 1, /*trans=*/0);
+            int eye = eye_i && slot_eye[sj];
+            const mjtNum* Ri = d->xmat + 9*bi;
+            const mjtNum* Rj = d->xmat + 9*slotbody[sj];
+            const mjtNum* src = block;
+            mjtNum blkd[9];
+            if (!eye) {
+              mjtNum tmp[9];
+              mji_mulMatMat3(tmp, block, Rj);
+              mji_mulMatTMat3(blkd, Ri, tmp);
+              src = blkd;
+            }
+            int p3 = 3*flexStiffFindBlock(neigh, nadr, si, sj);
+            flexAddRotBlock3x3(r0 + p3, r1 + p3, r2 + p3, src, NULL, NULL, 1, 1, /*trans=*/0);
+            if (j > i) {
+              int dsj = vdof[sj];
+              int q3 = 3*flexStiffFindBlock(neigh, nadr, sj, si);
+              flexAddRotBlock3x3(val + rowadr[dsj+0] + q3, val + rowadr[dsj+1] + q3,
+                                 val + rowadr[dsj+2] + q3, src, NULL, NULL, 1, 1, /*trans=*/1);
+            }
           }
         }
       }
@@ -3058,19 +3262,34 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
       continue;
     }
 
-    if (flg_bend && m->flex_dim[f] == 2 && m->flex_bendingadr[f] >= 0) {
-      int va = m->flex_vertadr[f], ea = m->flex_edgeadr[f], ne = m->flex_edgenum[f];
-      int elemnum = m->flex_elemnum[f];
+    int is_cage = m->flex_interp[f] < 0;
+    const int* fslot = is_cage ? (nslot + m->flex_nodeadr[f]) : (vslot + m->flex_vertadr[f]);
+
+    if (flg_bend && (is_cage || m->flex_dim[f] == 2) && m->flex_bendingadr[f] >= 0) {
+      int ne = is_cage ? mj_flexCageEdgeNum(m, f) : m->flex_edgenum[f];
+      int elemnum = is_cage ? mj_flexCageElemNum(m, f) : m->flex_elemnum[f];
       const mjtNum* M_base = m->flex_bending + m->flex_bendingadr[f] + ne;
-      const int* fedge = m->flex_edge + 2*ea;
-      const int* fflap = m->flex_edgeflap + 2*ea;
-      const int* elems = m->flex_elem + m->flex_elemdataadr[f];
-      const int* eedges = m->flex_elemedge + m->flex_elemedgeadr[f];
 
       mj_markStack((mjData*)d);
+      const int* fedge = m->flex_edge + 2*m->flex_edgeadr[f];
+      const int* fflap = m->flex_edgeflap + 2*m->flex_edgeadr[f];
+      const int* elems = m->flex_elem + m->flex_elemdataadr[f];
+      const int* eedges = m->flex_elemedge + m->flex_elemedgeadr[f];
+      const mjtNum* xpos = d->flexvert_xpos + 3*m->flex_vertadr[f];
+      if (is_cage) {
+        int *cel = NULL, *cee = NULL, *ceg = NULL, *cef = NULL;
+        mj_flexCageTopoStack(m, (mjData*)d, f, &cel, &cee, &ceg, &cef);
+        elems = cel;
+        eedges = cee;
+        fedge = ceg;
+        fflap = cef;
+        mjtNum* xc = mjSTACKALLOC((mjData*)d, 3*m->flex_nodenum[f], mjtNum);
+        mju_flexGatherState(m, (mjData*)d, f, xc, NULL);
+        xpos = xc;
+      }
       mjtNum* grads = mjSTACKALLOC((mjData*)d, 12*ne, mjtNum);
       mjtByte* valid = mjSTACKALLOC((mjData*)d, ne, mjtByte);
-      shellBendEdgeGrads(m, d, f, grads, valid);
+      shellBendEdgeGrads(xpos, ne, fedge, fflap, grads, valid);
 
       for (int t = 0; t < elemnum; t++) {
         int patch[6];
@@ -3078,48 +3297,108 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
         int np = shellBendTriPatch(elems + 3*t, eedges + 3*t, fedge, fflap, grads, valid,
                                    M_base + mjSHELL_BEND_SIZE*t, patch, G, MG);
         if (!np) continue;
+
+        // collect active patch vertices and sort by slot id for linear CSR lookup
+        int act[6], aslot[6], na = 0;
         for (int i = 0; i < np; i++) {
-          int si = vslot[va + patch[i]];
+          int si = fslot[patch[i]];
           if (si < 0) continue;
+          int k = na++;
+          while (k > 0 && aslot[k-1] > si) {
+            aslot[k] = aslot[k-1];
+            act[k] = act[k-1];
+            k--;
+          }
+          aslot[k] = si;
+          act[k] = i;
+        }
+        if (!na) continue;
+
+        // single linear merge scan per active row replaces na*na binary searches
+        int p3[6][6];
+        for (int u = 0; u < na; u++) {
+          const int* restrict nb = neigh + nadr[aslot[u]];
+          int pos = 0;
+          for (int v = 0; v < na; v++) {
+            int sj = aslot[v];
+            while (nb[pos] < sj) pos++;
+            p3[u][v] = 3*pos;
+          }
+        }
+
+        // exploit symmetry of G' M_T G: compute upper triangle (v >= u) and scatter transpose
+        for (int u = 0; u < na; u++) {
+          int i = act[u], si = aslot[u];
           int dsi = vdof[si];
+          if (!rownnz[dsi]) continue;
           int bi = slotbody[si];
           int eye_i = slot_eye[si];
           mjtNum* r0 = val + rowadr[dsi+0];
           mjtNum* r1 = val + rowadr[dsi+1];
           mjtNum* r2 = val + rowadr[dsi+2];
-          for (int j = 0; j < np; j++) {
-            int sj = vslot[va + patch[j]];
-            if (sj < 0) continue;
+          for (int v = u; v < na; v++) {
+            int j = act[v], sj = aslot[v];
             mjtNum block[9];
             for (int r = 0; r < 3; r++) {
-              for (int c = 0; c < 3; c++) {
-                block[3*r + c] = G[0][i][r]*MG[0][j][c] +
-                                 G[1][i][r]*MG[1][j][c] +
-                                 G[2][i][r]*MG[2][j][c];
-              }
+              mjtNum g0 = G[0][i][r], g1 = G[1][i][r], g2 = G[2][i][r];
+              block[3*r + 0] = g0*MG[0][j][0] + g1*MG[1][j][0] + g2*MG[2][j][0];
+              block[3*r + 1] = g0*MG[0][j][1] + g1*MG[1][j][1] + g2*MG[2][j][1];
+              block[3*r + 2] = g0*MG[0][j][2] + g1*MG[1][j][2] + g2*MG[2][j][2];
             }
-            int p3 = 3*flexStiffFindBlock(neigh, nadr, si, sj);
-            flexAddRotBlock3x3(r0 + p3, r1 + p3, r2 + p3, block,
-                               d->xmat + 9*bi, d->xmat + 9*slotbody[sj],
-                               eye_i && slot_eye[sj], scale, /*trans=*/0);
+            const mjtNum* src = block;
+            mjtNum blkd[9];
+            if (!(eye_i && slot_eye[sj])) {
+              mjtNum tmp[9];
+              mji_mulMatMat3(tmp, block, d->xmat + 9*slotbody[sj]);
+              mji_mulMatTMat3(blkd, d->xmat + 9*bi, tmp);
+              src = blkd;
+            }
+            int puv = p3[u][v];
+            flexAddRotBlock3x3(r0 + puv, r1 + puv, r2 + puv, src, NULL, NULL, 1, scale,
+                               /*trans=*/0);
+            if (v > u) {
+              int dsj = vdof[sj], pvu = p3[v][u];
+              flexAddRotBlock3x3(val + rowadr[dsj+0] + pvu, val + rowadr[dsj+1] + pvu,
+                                 val + rowadr[dsj+2] + pvu, src, NULL, NULL, 1, scale, /*trans=*/1);
+            }
           }
         }
       }
       mj_freeStack((mjData*)d);
     }
 
-    if (flg_stretch && m->flex_stiffnessadr[f] >= 0 &&
-        m->flex_stiffness[m->flex_stiffnessadr[f]] != 0) {
-      mj_flexHessian(m, d, f);
-      int va = m->flex_vertadr[f], ea = m->flex_edgeadr[f];
-      int nv_f = m->flex_vertnum[f], ne_f = m->flex_edgenum[f];
+    if (flg_stretch && mj_flexHasStiffness(m, f)) {
+      int nv_f = is_cage ? m->flex_nodenum[f] : m->flex_vertnum[f];
+      int ne_f = is_cage ? mj_flexCageEdgeNum(m, f) : m->flex_edgenum[f];
+      mj_markStack(d);
+      const int* fedge = m->flex_edge + 2*m->flex_edgeadr[f];
+      const mjtNum* diag_h = NULL;
+      const mjtNum* off_h = NULL;
+      if (is_cage) {
+        int *cel = NULL, *cee = NULL, *ceg = NULL;
+        mj_flexCageTopoStack(m, d, f, &cel, &cee, &ceg, NULL);
+        fedge = ceg;
+        mjtNum* rest = mjSTACKALLOC(d, ne_f, mjtNum);
+        mj_flexCageEdgeLen0(m, f, ceg, ne_f, rest);
+        mjtNum* xpos = mjSTACKALLOC(d, 3*nv_f, mjtNum);
+        mjtNum* dh = mjSTACKALLOC(d, 6*nv_f, mjtNum);
+        mjtNum* oh = mjSTACKALLOC(d, 9*ne_f, mjtNum);
+        mju_flexGatherState(m, d, f, xpos, NULL);
+        mj_flexCageHessian(m, d, f, xpos, cel, cee, ceg, rest, dh, oh);
+        diag_h = dh;
+        off_h = oh;
+      } else {
+        mj_flexHessian(m, d, f);
+        diag_h = d->flexvert_hessian + 6*m->flex_vertadr[f];
+        off_h = d->flexedge_hessian + 9*m->flex_edgeadr[f];
+      }
       // transform each assembled vertex/edge block into the destination slide axes once
       for (int vi=0; vi < nv_f; vi++) {
-        int si = vslot[va+vi];
+        int si = fslot[vi];
         if (si < 0) continue;
         int dsi = vdof[si];
         if (!rownnz[dsi]) continue;
-        const mjtNum* h = d->flexvert_hessian + 6*(va+vi);
+        const mjtNum* h = diag_h + 6*vi;
         int p3 = 3*flexStiffFindBlock(neigh, nadr, si, si);
         mjtNum block[9] = {h[0], h[1], h[2], h[1], h[3], h[4], h[2], h[4], h[5]};
         const mjtNum* R = d->xmat + 9*slotbody[si];
@@ -3127,11 +3406,11 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
                            val + rowadr[dsi+2] + p3, block, R, R, slot_eye[si],
                            scale, /*trans=*/0);
       }
-      for (int e=ea; e < ea + ne_f; e++) {
-        int v0 = m->flex_edge[2*e], v1 = m->flex_edge[2*e+1];
-        int sa = vslot[va+v0], sb = vslot[va+v1];
+      for (int e=0; e < ne_f; e++) {
+        int v0 = fedge[2*e], v1 = fedge[2*e+1];
+        int sa = fslot[v0], sb = fslot[v1];
         if (sa < 0 || sb < 0) continue;
-        const mjtNum* h = d->flexedge_hessian + 9*e;
+        const mjtNum* h = off_h + 9*e;
         int eye = slot_eye[sa] && slot_eye[sb];
         const mjtNum* Ra = d->xmat + 9*slotbody[sa];
         const mjtNum* Rb = d->xmat + 9*slotbody[sb];
@@ -3148,6 +3427,7 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
                              val + rowadr[db+2] + p3, h, Rb, Ra, eye, scale, /*trans=*/1);
         }
       }
+      mj_freeStack(d);
     }
   }
 
@@ -3177,11 +3457,12 @@ static int flexStiff_assembleSimple(const mjModel* m, mjData* d, int* rownnz, in
 }
 
 
+// assemble simple-flex implicit stiffness into dof-level CSR (see engine_derivative.h)
 int mjd_flexStiff_assemble(const mjModel* m, mjData* d, int* rownnz, int* rowadr,
                            int* colind, mjtNum* val, mjtNum s1, mjtNum s2,
                            int flg_bend, int flg_stretch, const mjtNum* Krot) {
-  return flexStiff_assembleSimple(m, d, rownnz, rowadr, colind, val, s1, s2,
-                                  flg_bend, flg_stretch, Krot, NULL, NULL);
+  return flexStiffAssembleSimple(m, d, rownnz, rowadr, colind, val, s1, s2,
+                                 flg_bend, flg_stretch, Krot, NULL, NULL);
 }
 
 
@@ -3195,7 +3476,7 @@ static void flexScatterBlockGen(const int* rownnz, const int* rowadr, const int*
   }
   const mjtNum *jj0 = Jj, *jj1 = Jj + Lj, *jj2 = Jj + 2*Lj;
   for (int r = 0; r < 3; r++) {
-    mjtNum b0 = B[3*r + 0], b1 = B[3*r + 1], b2 = B[3*r + 2];
+    mjtNum b0 = B[3*r+0], b1 = B[3*r+1], b2 = B[3*r+2];
     mjtNum* tr = tmp_bj + r*Lj;
     for (int b = 0; b < Lj; b++) {
       tr[b] = b0*jj0[b] + b1*jj1[b] + b2*jj2[b];
@@ -3274,9 +3555,9 @@ static void flexScatterInterpElemGen(const int* rownnz, const int* rowadr, const
   int dim_e = 3*npe;
 
   // compact active (unfixed) element nodes and partition tmp_all scratch slices
-  int act_idx[125], act_L[125], act_off[125];
-  const int* act_C[125];
-  const mjtNum* act_J[125];
+  int act_idx[FLEX_MAX_NPE], act_L[FLEX_MAX_NPE], act_off[FLEX_MAX_NPE];
+  const int* act_C[FLEX_MAX_NPE];
+  const mjtNum* act_J[FLEX_MAX_NPE];
   int nact = 0, off = 0;
   for (int i=0; i < npe; i++) {
     int ln = gindices[i], s = nslot[na+ln];
@@ -3381,7 +3662,7 @@ static void flexStiff_valuesGeneral(const mjModel* m, mjData* d, const int* rown
     mju_fillInt(vjadr, -1, m->nflexvert);
     int total_vchain = 0;
     for (int f=0; f < m->nflex; f++) {
-      if (!active[f] || !(s1 + s2*mj_effFlexDamping(m, f))) {
+      if (!active[f] || m->flex_interp[f] < 0 || !(s1 + s2*mj_effFlexDamping(m, f))) {
         continue;
       }
       int va = m->flex_vertadr[f];
@@ -3404,23 +3685,28 @@ static void flexStiff_valuesGeneral(const mjModel* m, mjData* d, const int* rown
     }
   }
 
-  // accumulate standard flexes: 1D rods, 2D bending, 2D/3D stretch
-  for (int f=0; vslot && f < m->nflex; f++) {
+  // accumulate standard flexes (and shrink-wrapped shell cages): 1D rods, 2D bending, 2D/3D stretch
+  for (int f=0; f < m->nflex; f++) {
     if (!active[f]) {
       continue;
     }
     if (!(s1 + s2*mj_effFlexDamping(m, f))) {
       continue;
     }
-    int va = m->flex_vertadr[f];
+    int is_cage = m->flex_interp[f] < 0;
+    if (is_cage ? !nslot : !vslot) {
+      continue;
+    }
+    int va = is_cage ? m->flex_nodeadr[f] : m->flex_vertadr[f];
 
     if (flexRod_active(m, f)) {
       mj_markStack(d);
       const mjtNum* chain = rodChainWeights(m, d, f, s1, s2);
+      int has_twist = chain ? 1 : mj_rodHasTwist(m, f);
       for (int h = 0; h < (int)m->flex_bending[m->flex_bendingadr[f]]; h++) {
         int v[4], nr;
         mjtNum K[144];
-        if (!rodHingeStiffness(m, d, f, h, s1, s2, chain, v, &nr, K)) {
+        if (!rodHingeStiffness(m, d, f, h, s1, s2, chain, has_twist, v, &nr, K)) {
           continue;
         }
         int ndof = 3*nr;
@@ -3454,18 +3740,57 @@ static void flexStiff_valuesGeneral(const mjModel* m, mjData* d, const int* rown
       continue;
     }
 
-    if (flg_bend && m->flex_dim[f] == 2 && m->flex_bendingadr[f] >= 0) {
-      int ea = m->flex_edgeadr[f], ne = m->flex_edgenum[f], elemnum = m->flex_elemnum[f];
+    mj_markStack(d);
+    const int* fslot = is_cage ? (nslot + va) : (vslot + va);
+    const int* fjadr = is_cage ? NULL : (vjadr + va);
+    const mjtNum* fjac = is_cage ? NULL : vjac;
+    mjtNum* xpos_cage = NULL;
+    int *cage_el = NULL, *cage_ee = NULL, *cage_eg = NULL, *cage_ef = NULL;
+    if (is_cage) {
+      int nodenum = m->flex_nodenum[f];
+      int need_bend = flg_bend && m->flex_bendingadr[f] >= 0;
+      int need_stretch = flg_stretch && mj_flexHasStiffness(m, f);
+      if (need_bend || need_stretch) {
+        mj_flexCageTopoStack(m, d, f, &cage_el, &cage_ee, &cage_eg, need_bend ? &cage_ef : NULL);
+      }
+      xpos_cage = mjSTACKALLOC(d, nodenum > 0 ? 3*nodenum : 1, mjtNum);
+      mju_flexGatherState(m, d, f, xpos_cage, NULL);
+      int* njadr_c = mjSTACKALLOC(d, nodenum > 0 ? nodenum : 1, int);
+      int total_nchain = 0;
+      for (int ln = 0; ln < nodenum; ln++) {
+        int si = fslot[ln];
+        if (si >= 0 && nadr[si] < nadr[si+1]) {
+          njadr_c[ln] = total_nchain;
+          total_nchain += badr[si+1] - badr[si];
+        } else {
+          njadr_c[ln] = -1;
+        }
+      }
+      mjtNum* njac_c = mjSTACKALLOC(d, total_nchain > 0 ? 3*total_nchain : 1, mjtNum);
+      for (int ln = 0; ln < nodenum; ln++) {
+        if (njadr_c[ln] < 0) continue;
+        int si = fslot[ln], Li = badr[si+1] - badr[si];
+        mj_jacSparse(m, d, njac_c + 3*njadr_c[ln], NULL, xpos_cage + 3*ln,
+                     m->flex_nodebodyid[va+ln], Li, bchain + badr[si], 0);
+      }
+      fjadr = njadr_c;
+      fjac = njac_c;
+    }
+
+    if (flg_bend && (is_cage || m->flex_dim[f] == 2) && m->flex_bendingadr[f] >= 0) {
+      int ne = is_cage ? mj_flexCageEdgeNum(m, f) : m->flex_edgenum[f];
+      int elemnum = is_cage ? mj_flexCageElemNum(m, f) : m->flex_elemnum[f];
       const mjtNum* M_base = m->flex_bending + m->flex_bendingadr[f] + ne;
-      const int* fedge = m->flex_edge + 2*ea;
-      const int* fflap = m->flex_edgeflap + 2*ea;
-      const int* elems = m->flex_elem + m->flex_elemdataadr[f];
-      const int* eedges = m->flex_elemedge + m->flex_elemedgeadr[f];
+      const int* fedge = is_cage ? cage_eg : (m->flex_edge + 2*m->flex_edgeadr[f]);
+      const int* fflap = is_cage ? cage_ef : (m->flex_edgeflap + 2*m->flex_edgeadr[f]);
+      const int* elems = is_cage ? cage_el : (m->flex_elem + m->flex_elemdataadr[f]);
+      const int* eedges = is_cage ? cage_ee : (m->flex_elemedge + m->flex_elemedgeadr[f]);
+      const mjtNum* xpos = is_cage ? xpos_cage : (d->flexvert_xpos + 3*va);
 
       mj_markStack(d);
       mjtNum* grads = mjSTACKALLOC(d, 12*ne, mjtNum);
       mjtByte* valid = mjSTACKALLOC(d, ne, mjtByte);
-      shellBendEdgeGrads(m, d, f, grads, valid);
+      shellBendEdgeGrads(xpos, ne, fedge, fflap, grads, valid);
 
       for (int t = 0; t < elemnum; t++) {
         int patch[6];
@@ -3474,25 +3799,25 @@ static void flexStiff_valuesGeneral(const mjModel* m, mjData* d, const int* rown
                                    M_base + mjSHELL_BEND_SIZE*t, patch, G, MG);
         if (!np) continue;
         for (int i = 0; i < np; i++) {
-          int gvi = va + patch[i], si = vslot[gvi];
-          if (si < 0 || vjadr[gvi] < 0) continue;
+          int si = fslot[patch[i]];
+          if (si < 0 || fjadr[patch[i]] < 0) continue;
           int Li = badr[si+1] - badr[si];
           const int* Ci = bchain + badr[si];
-          const mjtNum* Ji = vjac + 3*vjadr[gvi];
+          const mjtNum* Ji = fjac + 3*fjadr[patch[i]];
           for (int j = 0; j < np; j++) {
-            int gvj = va + patch[j], sj = vslot[gvj];
-            if (sj < 0 || vjadr[gvj] < 0) continue;
+            int sj = fslot[patch[j]];
+            if (sj < 0 || fjadr[patch[j]] < 0) continue;
             mjtNum block[9];
             for (int r = 0; r < 3; r++) {
               for (int c = 0; c < 3; c++) {
-                block[3*r + c] = scale * (G[0][i][r]*MG[0][j][c] +
+                block[3*r+c] = scale * (G[0][i][r]*MG[0][j][c] +
                                           G[1][i][r]*MG[1][j][c] +
                                           G[2][i][r]*MG[2][j][c]);
               }
             }
             int Lj = badr[sj+1] - badr[sj];
             const int* Cj = bchain + badr[sj];
-            const mjtNum* Jj = vjac + 3*vjadr[gvj];
+            const mjtNum* Jj = fjac + 3*fjadr[patch[j]];
             flexScatterBlockGen(rownnz, rowadr, colind, val, dof_bodyid, Ci, Li, Ji, Cj, Lj, Jj,
                                 block, tmp_bj, cpos);
           }
@@ -3501,17 +3826,32 @@ static void flexStiff_valuesGeneral(const mjModel* m, mjData* d, const int* rown
       mj_freeStack(d);
     }
 
-    if (flg_stretch && m->flex_dim[f] >= 2 && m->flex_stiffnessadr[f] >= 0 &&
-        m->flex_stiffness[m->flex_stiffnessadr[f]] != 0) {
-      mj_flexHessian(m, d, f);
-      int ea = m->flex_edgeadr[f];
-      int count = m->flex_vertnum[f] + 2*m->flex_edgenum[f];
+    if (flg_stretch && (is_cage || m->flex_dim[f] >= 2) && mj_flexHasStiffness(m, f)) {
+      int nv_f = is_cage ? m->flex_nodenum[f] : m->flex_vertnum[f];
+      int ne_f = is_cage ? mj_flexCageEdgeNum(m, f) : m->flex_edgenum[f];
+      const int* eb = is_cage ? cage_eg : (m->flex_edge + 2*m->flex_edgeadr[f]);
+      const mjtNum* diag_h = NULL;
+      const mjtNum* off_h = NULL;
+      if (is_cage) {
+        mjtNum* rest = mjSTACKALLOC(d, ne_f, mjtNum);
+        mj_flexCageEdgeLen0(m, f, cage_eg, ne_f, rest);
+        mjtNum* dh = mjSTACKALLOC(d, 6*nv_f, mjtNum);
+        mjtNum* oh = mjSTACKALLOC(d, 9*ne_f, mjtNum);
+        mj_flexCageHessian(m, d, f, xpos_cage, cage_el, cage_ee, cage_eg, rest, dh, oh);
+        diag_h = dh;
+        off_h = oh;
+      } else {
+        mj_flexHessian(m, d, f);
+        diag_h = d->flexvert_hessian + 6*m->flex_vertadr[f];
+        off_h = d->flexedge_hessian + 9*m->flex_edgeadr[f];
+      }
+      int count = nv_f + 2*ne_f;
       for (int b = 0; b < count; b++) {
         int vi, vj;
         mjtNum block[9];
-        if (b < m->flex_vertnum[f]) {
+        if (b < nv_f) {
           vi = vj = b;
-          const mjtNum* h = d->flexvert_hessian + 6*(va + b);
+          const mjtNum* h = diag_h + 6*b;
           block[0] = scale*h[0];
           block[1] = block[3] = scale*h[1];
           block[2] = block[6] = scale*h[2];
@@ -3519,19 +3859,18 @@ static void flexStiff_valuesGeneral(const mjModel* m, mjData* d, const int* rown
           block[5] = block[7] = scale*h[4];
           block[8] = scale*h[5];
         } else {
-          int id = b - m->flex_vertnum[f], e = ea + id/2, transpose = id%2;
-          vi = m->flex_edge[2*e + transpose];
-          vj = m->flex_edge[2*e + 1 - transpose];
-          const mjtNum* h = d->flexedge_hessian + 9*e;
+          int id = b - nv_f, e = id/2, transpose = id%2;
+          vi = eb[2*e + transpose];
+          vj = eb[2*e + 1 - transpose];
+          const mjtNum* h = off_h + 9*e;
           for (int r = 0; r < 3; r++) {
             for (int c = 0; c < 3; c++) {
-              block[3*r + c] = scale*(transpose ? h[3*c + r] : h[3*r + c]);
+              block[3*r+c] = scale*(transpose ? h[3*c+r] : h[3*r+c]);
             }
           }
         }
-        int gvi = va + vi, gvj = va + vj;
-        int si = vslot[gvi], sj = vslot[gvj];
-        if (si < 0 || sj < 0 || vjadr[gvi] < 0 || vjadr[gvj] < 0) {
+        int si = fslot[vi], sj = fslot[vj];
+        if (si < 0 || sj < 0 || fjadr[vi] < 0 || fjadr[vj] < 0) {
           continue;
         }
         if (nadr[si] == nadr[si+1] || nadr[sj] == nadr[sj+1]) {
@@ -3539,11 +3878,12 @@ static void flexStiff_valuesGeneral(const mjModel* m, mjData* d, const int* rown
         }
         int Li = badr[si+1] - badr[si], Lj = badr[sj+1] - badr[sj];
         flexScatterBlockGen(rownnz, rowadr, colind, val, dof_bodyid,
-                            bchain + badr[si], Li, vjac + 3*vjadr[gvi],
-                            bchain + badr[sj], Lj, vjac + 3*vjadr[gvj],
+                            bchain + badr[si], Li, fjac + 3*fjadr[vi],
+                            bchain + badr[sj], Lj, fjac + 3*fjadr[vj],
                             block, tmp_bj, cpos);
       }
     }
+    mj_freeStack(d);
   }
 
   // accumulate interpolated flexes (negated sign convention matches mjd_flexStiff_assemble)
@@ -3564,7 +3904,7 @@ static void flexStiff_valuesGeneral(const mjModel* m, mjData* d, const int* rown
       int* njadr = mjSTACKALLOC(d, nodenum > 0 ? nodenum : 1, int);
       int total_nchain = 0;
       for (int ln = 0; ln < nodenum; ln++) {
-        int si = nslot[na + ln];
+        int si = nslot[na+ln];
         if (si >= 0 && nadr[si] < nadr[si+1]) {
           njadr[ln] = total_nchain;
           total_nchain += badr[si+1] - badr[si];
@@ -3577,13 +3917,13 @@ static void flexStiff_valuesGeneral(const mjModel* m, mjData* d, const int* rown
         if (njadr[ln] < 0) {
           continue;
         }
-        int si = nslot[na + ln], Li = badr[si+1] - badr[si];
+        int si = nslot[na+ln], Li = badr[si+1] - badr[si];
         mj_jacSparse(m, d, njac + 3*njadr[ln], NULL, xpos_node + 3*ln,
-                     m->flex_nodebodyid[na + ln], Li, bchain + badr[si], 0);
+                     m->flex_nodebodyid[na+ln], Li, bchain + badr[si], 0);
       }
 
-      int ord = m->flex_interp[f] < 0 ? -m->flex_interp[f] : m->flex_interp[f];
-      int max_npe = (m->flex_interp[f] < 0) ? (ord+1)*(ord+1) : (ord+1)*(ord+1)*(ord+1);
+      int ord = m->flex_interp[f];
+      int max_npe = (ord+1)*(ord+1)*(ord+1);
       mjtNum* tmp_all = mjSTACKALLOC(d, 3*max_npe*max_chain, mjtNum);
 
       FLEXINTERP_WALK(f, {
@@ -3606,8 +3946,8 @@ static void flexSortInts(int* a, int n) {
   for (int gap = n >> 1; gap > 0; gap >>= 1) {
     for (int i = gap; i < n; i++) {
       int key = a[i], j = i;
-      while (j >= gap && a[j - gap] > key) {
-        a[j] = a[j - gap];
+      while (j >= gap && a[j-gap] > key) {
+        a[j] = a[j-gap];
         j -= gap;
       }
       a[j] = key;
@@ -3631,20 +3971,21 @@ static int flexChainLength(const mjModel* m, int b) {
 // With colind == NULL and colind_out != NULL, the CSR arrays are allocated from the arena once
 // the pattern is known and filled in the same pass (*colind_out, *val_out), so the pattern is
 // built once instead of once for the counts and again for the fill.
-static int flexStiff_assembleGeneral(const mjModel* m, mjData* d, int* rownnz, int* rowadr,
-                                     int* colind, mjtNum* val, mjtNum s1, mjtNum s2,
-                                     int flg_bend, int flg_stretch, const mjtNum* Krot,
-                                     int** colind_out, mjtNum** val_out) {
+static int flexStiffAssembleGeneral(const mjModel* m, mjData* d, int* rownnz, int* rowadr,
+                                    int* colind, mjtNum* val, mjtNum s1, mjtNum s2,
+                                    int flg_bend, int flg_stretch, const mjtNum* Krot,
+                                    int** colind_out, mjtNum** val_out) {
   int nv = m->nv;
   mj_markStack(d);
 
   // cache active flex flags once
   mjtByte* active = mjSTACKALLOC(d, m->nflex > 0 ? m->nflex : 1, mjtByte);
   mjtByte* interp_proc = Krot ? mjSTACKALLOC(d, m->nflex > 0 ? m->nflex : 1, mjtByte) : NULL;
-  int any_std = 0;
+  int any_std = 0, any_cage = 0;
   for (int f=0; f < m->nflex; f++) {
     active[f] = mjd_flexStiff_activeGen(m, f, flg_bend, flg_stretch, 1);
-    any_std |= active[f];
+    any_std |= active[f] && (m->flex_interp[f] == 0);
+    any_cage |= active[f] && (m->flex_interp[f] < 0);
     if (interp_proc) {
       interp_proc[f] = mjd_flexInterp_processed(m, f);
     }
@@ -3657,6 +3998,19 @@ static int flexStiff_assembleGeneral(const mjModel* m, mjData* d, int* rownnz, i
   }
   for (int f = 0; f < m->nflex; f++) {
     if (!active[f]) {
+      continue;
+    }
+    if (m->flex_interp[f] < 0) {
+      const int* bodyid = m->flex_nodebodyid + m->flex_nodeadr[f];
+      for (int ln = 0; ln < m->flex_nodenum[f]; ln++) {
+        int raw_b = bodyid[ln];
+        if (raw_b >= 0) {
+          int b = m->body_weldid[raw_b];
+          if (m->body_dofnum[b] > 0) {
+            bodyslot[b] = 1;
+          }
+        }
+      }
       continue;
     }
     for (int lv = 0; lv < m->flex_vertnum[f]; lv++) {
@@ -3723,7 +4077,7 @@ static int flexStiff_assembleGeneral(const mjModel* m, mjData* d, int* rownnz, i
   }
 
   int* nslot = NULL;
-  if (Krot) {
+  if (Krot || any_cage) {
     nslot = mjSTACKALLOC(d, m->nflexnode > 0 ? (int)m->nflexnode : 1, int);
     for (int i = 0; i < m->nflexnode; i++) {
       int raw_b = m->flex_nodebodyid[i];
@@ -3738,41 +4092,57 @@ static int flexStiff_assembleGeneral(const mjModel* m, mjData* d, int* rownnz, i
     if (!active[f]) {
       continue;
     }
-    int dim = m->flex_dim[f], nvrt = dim + 1;
+    int is_cage = m->flex_interp[f] < 0;
+    int dim = is_cage ? 2 : m->flex_dim[f], nvrt = dim + 1;
+    const int* fslot = is_cage ? (nslot + m->flex_nodeadr[f]) : (vslot + m->flex_vertadr[f]);
     if (flexRod_active(m, f)) {
       const mjtNum* b = m->flex_bending + m->flex_bendingadr[f];
       for (int h = 0; h < (int)b[0]; h++) {
         const mjtNum* hinge = b + 1 + mjROD_HINGE_SIZE*h;
         int nr = mj_rodHingeVert(hinge);
         for (int i = 0; i < nr; i++) {
-          int si = vslot[m->flex_vertadr[f] + (int)hinge[i]];
+          int si = fslot[(int)hinge[i]];
           if (si >= 0) ncand[si] += nr;
         }
       }
       continue;
     }
-    if (flg_bend && dim == 2 && m->flex_bendingadr[f] >= 0) {
-      const int* elems = m->flex_elem + m->flex_elemdataadr[f];
-      const int* eedges = m->flex_elemedge + m->flex_elemedgeadr[f];
-      const int* fflap = m->flex_edgeflap + 2*m->flex_edgeadr[f];
-      for (int t = 0; t < m->flex_elemnum[f]; t++) {
+    int *cage_el = NULL, *cage_ee = NULL, *cage_ef = NULL;
+    int need_bend = flg_bend && (is_cage || dim == 2) && m->flex_bendingadr[f] >= 0;
+    int need_stretch = flg_stretch && (is_cage || dim >= 2) && mj_flexHasStiffness(m, f);
+    if (is_cage && (need_bend || need_stretch)) {
+      mj_markStack(d);
+      mj_flexCageTopoStack(m, d, f, &cage_el,
+                           need_bend ? &cage_ee : NULL,
+                           NULL,
+                           need_bend ? &cage_ef : NULL);
+    }
+    if (need_bend) {
+      int nt = is_cage ? mj_flexCageElemNum(m, f) : m->flex_elemnum[f];
+      const int* elems = is_cage ? cage_el : (m->flex_elem + m->flex_elemdataadr[f]);
+      const int* eedges = is_cage ? cage_ee : (m->flex_elemedge + m->flex_elemedgeadr[f]);
+      const int* fflap = is_cage ? cage_ef : (m->flex_edgeflap + 2*m->flex_edgeadr[f]);
+      for (int t = 0; t < nt; t++) {
         int patch[6];
         int np = mj_shellBendPatch(elems + 3*t, eedges + 3*t, fflap, patch);
         for (int i = 0; i < np; i++) {
-          int si = vslot[m->flex_vertadr[f] + patch[i]];
+          int si = fslot[patch[i]];
           if (si >= 0) ncand[si] += np;
         }
       }
     }
-    if (flg_stretch && dim >= 2 && m->flex_stiffnessadr[f] >= 0 &&
-        m->flex_stiffness[m->flex_stiffnessadr[f]] != 0) {
-      const int* elem = m->flex_elem + m->flex_elemdataadr[f];
-      for (int t = 0; t < m->flex_elemnum[f]; t++) {
+    if (need_stretch) {
+      int nelem = is_cage ? mj_flexCageElemNum(m, f) : m->flex_elemnum[f];
+      const int* elem = is_cage ? cage_el : (m->flex_elem + m->flex_elemdataadr[f]);
+      for (int t = 0; t < nelem; t++) {
         for (int i = 0; i < nvrt; i++) {
-          int si = vslot[m->flex_vertadr[f] + elem[(dim+1)*t + i]];
+          int si = fslot[elem[(dim+1)*t + i]];
           if (si >= 0) ncand[si] += nvrt;
         }
       }
+    }
+    if (is_cage && (need_bend || need_stretch)) {
+      mj_freeStack(d);
     }
   }
   if (Krot) {
@@ -3801,54 +4171,74 @@ static int flexStiff_assembleGeneral(const mjModel* m, mjData* d, int* rownnz, i
     if (!active[f]) {
       continue;
     }
-    int dim = m->flex_dim[f], nvrt = dim + 1;
+    int is_cage = m->flex_interp[f] < 0;
+    int dim = is_cage ? 2 : m->flex_dim[f], nvrt = dim + 1;
+    const int* fslot = is_cage ? (nslot + m->flex_nodeadr[f]) : (vslot + m->flex_vertadr[f]);
     if (flexRod_active(m, f)) {
       const mjtNum* b = m->flex_bending + m->flex_bendingadr[f];
       for (int h = 0; h < (int)b[0]; h++) {
         const mjtNum* hinge = b + 1 + mjROD_HINGE_SIZE*h;
         int nr = mj_rodHingeVert(hinge);
         for (int i = 0; i < nr; i++) {
-          int si = vslot[m->flex_vertadr[f] + (int)hinge[i]];
+          int si = fslot[(int)hinge[i]];
           if (si < 0) continue;
           for (int j = 0; j < nr; j++) {
-            int sj = vslot[m->flex_vertadr[f] + (int)hinge[j]];
+            int sj = fslot[(int)hinge[j]];
             if (sj >= 0) cand[cadr[si] + ncand[si]++] = sj;
           }
         }
       }
       continue;
     }
-    if (flg_bend && dim == 2 && m->flex_bendingadr[f] >= 0) {
-      const int* elems = m->flex_elem + m->flex_elemdataadr[f];
-      const int* eedges = m->flex_elemedge + m->flex_elemedgeadr[f];
-      const int* fflap = m->flex_edgeflap + 2*m->flex_edgeadr[f];
-      for (int t = 0; t < m->flex_elemnum[f]; t++) {
-        int patch[6];
+    int *cage_el = NULL, *cage_ee = NULL, *cage_ef = NULL;
+    int need_bend = flg_bend && (is_cage || dim == 2) && m->flex_bendingadr[f] >= 0;
+    int need_stretch = flg_stretch && (is_cage || dim >= 2) && mj_flexHasStiffness(m, f);
+    if (is_cage && (need_bend || need_stretch)) {
+      mj_markStack(d);
+      mj_flexCageTopoStack(m, d, f, &cage_el,
+                           need_bend ? &cage_ee : NULL,
+                           NULL,
+                           need_bend ? &cage_ef : NULL);
+    }
+    if (need_bend) {
+      int nt = is_cage ? mj_flexCageElemNum(m, f) : m->flex_elemnum[f];
+      const int* elems = is_cage ? cage_el : (m->flex_elem + m->flex_elemdataadr[f]);
+      const int* eedges = is_cage ? cage_ee : (m->flex_elemedge + m->flex_elemedgeadr[f]);
+      const int* fflap = is_cage ? cage_ef : (m->flex_edgeflap + 2*m->flex_edgeadr[f]);
+      for (int t = 0; t < nt; t++) {
+        int patch[6], ps[6], na = 0;
         int np = mj_shellBendPatch(elems + 3*t, eedges + 3*t, fflap, patch);
         for (int i = 0; i < np; i++) {
-          int si = vslot[m->flex_vertadr[f] + patch[i]];
+          int s = fslot[patch[i]];
+          if (s >= 0) ps[na++] = s;
+        }
+        for (int i = 0; i < na; i++) {
+          int si = ps[i];
+          int* dst = cand + cadr[si] + ncand[si];
+          for (int j = 0; j < na; j++) {
+            dst[j] = ps[j];
+          }
+          ncand[si] += na;
+        }
+      }
+    }
+    if (need_stretch) {
+      int nelem = is_cage ? mj_flexCageElemNum(m, f) : m->flex_elemnum[f];
+      const int* elem = is_cage ? cage_el : (m->flex_elem + m->flex_elemdataadr[f]);
+      for (int t = 0; t < nelem; t++) {
+        const int* vert = elem + (dim+1)*t;
+        for (int i = 0; i < nvrt; i++) {
+          int si = fslot[vert[i]];
           if (si < 0) continue;
-          for (int j = 0; j < np; j++) {
-            int sj = vslot[m->flex_vertadr[f] + patch[j]];
+          for (int j = 0; j < nvrt; j++) {
+            int sj = fslot[vert[j]];
             if (sj >= 0) cand[cadr[si] + ncand[si]++] = sj;
           }
         }
       }
     }
-    if (flg_stretch && dim >= 2 && m->flex_stiffnessadr[f] >= 0 &&
-        m->flex_stiffness[m->flex_stiffnessadr[f]] != 0) {
-      const int* elem = m->flex_elem + m->flex_elemdataadr[f];
-      for (int t = 0; t < m->flex_elemnum[f]; t++) {
-        const int* vert = elem + (dim+1)*t;
-        for (int i = 0; i < nvrt; i++) {
-          int si = vslot[m->flex_vertadr[f] + vert[i]];
-          if (si < 0) continue;
-          for (int j = 0; j < nvrt; j++) {
-            int sj = vslot[m->flex_vertadr[f] + vert[j]];
-            if (sj >= 0) cand[cadr[si] + ncand[si]++] = sj;
-          }
-        }
-      }
+    if (is_cage && (need_bend || need_stretch)) {
+      mj_freeStack(d);
     }
   }
   if (Krot) {
@@ -4036,37 +4426,41 @@ static int flexStiff_assembleGeneral(const mjModel* m, mjData* d, int* rownnz, i
 }
 
 
+// assemble flex implicit stiffness (simple or general) into dof-level CSR
 int mjd_flexStiff_assembleGen(const mjModel* m, mjData* d, int* rownnz, int* rowadr,
                               int* colind, mjtNum* val, mjtNum s1, mjtNum s2,
                               int flg_bend, int flg_stretch, const mjtNum* Krot,
                               int flg_general) {
   if (!flg_general) {
-    return flexStiff_assembleSimple(m, d, rownnz, rowadr, colind, val, s1, s2,
-                                    flg_bend, flg_stretch, Krot, NULL, NULL);
-  }
-  return flexStiff_assembleGeneral(m, d, rownnz, rowadr, colind, val, s1, s2,
+    return flexStiffAssembleSimple(m, d, rownnz, rowadr, colind, val, s1, s2,
                                    flg_bend, flg_stretch, Krot, NULL, NULL);
+  }
+  return flexStiffAssembleGeneral(m, d, rownnz, rowadr, colind, val, s1, s2,
+                                  flg_bend, flg_stretch, Krot, NULL, NULL);
 }
 
 
+// single-pass flex implicit stiffness assembly allocating CSR arrays from the arena
 int mjd_flexStiff_assembleGenArena(const mjModel* m, mjData* d, int* rownnz, int* rowadr,
                                    int** colind, mjtNum** val, mjtNum s1, mjtNum s2,
                                    int flg_bend, int flg_stretch, const mjtNum* Krot,
                                    int flg_general) {
   if (!flg_general) {
-    return flexStiff_assembleSimple(m, d, rownnz, rowadr, NULL, NULL, s1, s2,
-                                    flg_bend, flg_stretch, Krot, colind, val);
-  }
-  return flexStiff_assembleGeneral(m, d, rownnz, rowadr, NULL, NULL, s1, s2,
+    return flexStiffAssembleSimple(m, d, rownnz, rowadr, NULL, NULL, s1, s2,
                                    flg_bend, flg_stretch, Krot, colind, val);
+  }
+  return flexStiffAssembleGeneral(m, d, rownnz, rowadr, NULL, NULL, s1, s2,
+                                  flg_bend, flg_stretch, Krot, colind, val);
 }
 #undef FLEXINTERP_WALK
 
 
+// upper bound on stack bytes for the general flex stiffness pattern passes
 size_t mjd_flexStiff_assembleGenStack(const mjModel* m, int flg_bend, int flg_stretch,
                                       int flg_interp) {
   // stencil incidences, counted with duplicates as the candidate lists store them
   size_t ncand = 0;
+  int any_cage = 0;
   for (int f = 0; f < m->nflex; f++) {
     if (!mjd_flexStiff_activeGen(m, f, flg_bend, flg_stretch, 1)) {
       continue;
@@ -4079,13 +4473,14 @@ size_t mjd_flexStiff_assembleGenStack(const mjModel* m, int flg_bend, int flg_st
       }
       continue;
     }
-    size_t nvrt = m->flex_dim[f] + 1;
-    if (flg_bend && m->flex_dim[f] == 2 && m->flex_bendingadr[f] >= 0) {
-      ncand += 36*(size_t)m->flex_elemnum[f];
+    int is_cage = m->flex_interp[f] < 0;
+    any_cage |= is_cage;
+    size_t nvrt = (is_cage ? 2 : m->flex_dim[f]) + 1;
+    if (flg_bend && (is_cage || m->flex_dim[f] == 2) && m->flex_bendingadr[f] >= 0) {
+      ncand += 36*(size_t)(is_cage ? mj_flexCageElemNum(m, f) : m->flex_elemnum[f]);
     }
-    if (flg_stretch && m->flex_dim[f] >= 2 && m->flex_stiffnessadr[f] >= 0 &&
-        m->flex_stiffness[m->flex_stiffnessadr[f]] != 0) {
-      ncand += nvrt*nvrt*(size_t)m->flex_elemnum[f];
+    if (flg_stretch && (is_cage || m->flex_dim[f] >= 2) && mj_flexHasStiffness(m, f)) {
+      ncand += nvrt*nvrt*(size_t)(is_cage ? mj_flexCageElemNum(m, f) : m->flex_elemnum[f]);
     }
   }
   if (flg_interp) {
@@ -4093,16 +4488,10 @@ size_t mjd_flexStiff_assembleGenStack(const mjModel* m, int flg_bend, int flg_st
       if (!mjd_flexInterp_processed(m, f)) {
         continue;
       }
-      int order = m->flex_interp[f] < 0 ? -m->flex_interp[f] : m->flex_interp[f];
+      int order = m->flex_interp[f];
       const int* cn = m->flex_cellnum + 3*f;
-      size_t npe, nelem;
-      if (m->flex_interp[f] < 0) {
-        npe = (order + 1)*(order + 1);
-        nelem = 2*((size_t)cn[1]*cn[2] + (size_t)cn[0]*cn[2] + (size_t)cn[0]*cn[1]);
-      } else {
-        npe = (order + 1)*(order + 1)*(order + 1);
-        nelem = (size_t)cn[0]*cn[1]*cn[2];
-      }
+      size_t npe = (order + 1)*(order + 1)*(order + 1);
+      size_t nelem = (size_t)cn[0]*cn[1]*cn[2];
       ncand += npe*npe*nelem;
     }
   }
@@ -4118,19 +4507,32 @@ size_t mjd_flexStiff_assembleGenStack(const mjModel* m, int flg_bend, int flg_st
   // the byte and int arrays of the pattern passes, in allocation order
   size_t nf = m->nflex > 0 ? (size_t)m->nflex : 1;
   size_t nb = m->nbody, nv = m->nv;
-  size_t sizes[] = {nb, nb, m->nflexvert, flg_interp ? m->nflexnode : 0, nb, nb + 1, ncand,
-                    nb + 1, ncand, nb, nb + 1, nchain, nv + 1, nv, nchain, nv};
+  size_t sizes[] = {nb, nb, m->nflexvert, (flg_interp || any_cage) ? m->nflexnode : 0, nb, nb + 1,
+                    ncand, nb + 1, ncand, nb, nb + 1, nchain, nv + 1, nv, nchain, nv};
   size_t bytes = mj_stackFrameBytes() +
                  mj_stackBytes(sizeof(mjtByte)*nf, _Alignof(mjtByte)) +
                  (flg_interp ? mj_stackBytes(sizeof(mjtByte)*nf, _Alignof(mjtByte)) : 0);
   for (int i = 0; i < (int)(sizeof(sizes)/sizeof(sizes[0])); i++) {
     bytes += mj_stackBytes(sizeof(int)*(sizes[i] > 0 ? sizes[i] : 1), _Alignof(int));
   }
-  return bytes;
+  size_t max_cage_bytes = 0;
+  for (int f = 0; f < m->nflex; f++) {
+    if (m->flex_interp[f] < 0) {
+      size_t nce = mj_flexCageElemNum(m, f);
+      size_t ncg = mj_flexCageEdgeNum(m, f);
+      size_t nn = m->flex_nodenum[f];
+      size_t cb = 2*mj_stackFrameBytes() +
+                  2*mj_stackBytes(sizeof(int)*3*nce, _Alignof(int)) +
+                  mj_stackBytes(sizeof(int)*2*ncg, _Alignof(int)) +
+                  mj_stackBytes(sizeof(int)*17*nn, _Alignof(int));
+      max_cage_bytes = mjMAX(max_cage_bytes, cb);
+    }
+  }
+  return bytes + max_cage_bytes;
 }
 
 
-
+//----------------------------- DC motor actuator derivatives --------------------------------------
 
 // unpack effective DC motor control inputs [pos, vel, ff, voltage] after delay, clamp, and slew
 static void dcmotorInputs(const mjModel* m, const mjData* d, int i, mjtNum u4[4]) {
@@ -4154,7 +4556,7 @@ static void dcmotorInputs(const mjModel* m, const mjData* d, int i, mjtNum u4[4]
         }
       }
     }
-    mjtNum slew_s = m->actuator_dynprm[mjNDYN*i + 7];
+    mjtNum slew_s = m->actuator_dynprm[mjNDYN*i+7];
     if (slew_s > 0 && m->actuator_actadr[i] >= 0) {
       mjtNum u_prev = d->act[m->actuator_actadr[i]];
       mjtNum slew = slew_s * m->opt.timestep;
@@ -4251,13 +4653,19 @@ static int tendonActFrcClamped(const mjModel* m, const mjData* d, int tendon_id)
 }
 
 
-// DC motor saturation flags: 1 electrical force clamped, 2 Vmax saturated, 4 dimax clamped
+// DC motor saturation flags
+#define DCMOTOR_SAT_FORCE 1  // electrical force clamped
+#define DCMOTOR_SAT_VOLT  2  // Vmax saturated
+#define DCMOTOR_SAT_DIMAX 4  // dimax clamped
+
+
+// compute DC motor saturation bitmask (DCMOTOR_SAT_*)
 static int dcmotorSaturation(const mjModel* m, const mjData* d, int i) {
   int flags = 0;
   int v_clamped = 0;
   mjtNum V = dcmotorVoltage(m, d, i, &v_clamped);
   if (v_clamped) {
-    flags |= 2;
+    flags |= DCMOTOR_SAT_VOLT;
   }
 
   // pre-clamp electrical force (before tendon/actuator force clamping and mechanics)
@@ -4280,18 +4688,18 @@ static int dcmotorSaturation(const mjModel* m, const mjData* d, int i) {
   if (m->actuator_forcelimited[i]) {
     const mjtNum* range = m->actuator_forcerange + 2*i;
     if (f_elec <= range[0] || f_elec >= range[1]) {
-      flags |= 1;
+      flags |= DCMOTOR_SAT_FORCE;
     }
   }
-  if ((flags & 1) == 0 && m->actuator_trntype[i] == mjTRN_TENDON &&
+  if ((flags & DCMOTOR_SAT_FORCE) == 0 && m->actuator_trntype[i] == mjTRN_TENDON &&
       tendonActFrcClamped(m, d, m->actuator_trnid[2*i])) {
-    flags |= 1;
+    flags |= DCMOTOR_SAT_FORCE;
   }
 
   if (dynprm[0] > 0 && dynprm[1] > 0) {
     int act_last = m->actuator_actadr[i] + m->actuator_actnum[i] - 1;
     if (mju_abs(d->act_dot[act_last]) >= dynprm[1]) {
-      flags |= 4;
+      flags |= DCMOTOR_SAT_DIMAX;
     }
   }
 
@@ -4301,7 +4709,7 @@ static int dcmotorSaturation(const mjModel* m, const mjData* d, int i) {
 
 // return 1 if DC motor i's electrical force is clamped by forcerange or tendon actfrcrange
 static int dcmotorElecClamped(const mjModel* m, const mjData* d, int i) {
-  return (dcmotorSaturation(m, d, i) & 1) != 0;
+  return (dcmotorSaturation(m, d, i) & DCMOTOR_SAT_FORCE) != 0;
 }
 
 
@@ -4321,7 +4729,7 @@ int mjd_actuatorDerivSkip(const mjModel* m, const mjData* d, int i, int sleep_fi
   // DC motor: mechanical forces (cogging, LuGre) bypass electrical force clamping
   if (m->actuator_biastype[i] == mjBIAS_DCMOTOR) {
     int has_mech = (m->actuator_biasprm[mjNBIAS*i] != 0 ||
-                    m->actuator_dynprm[mjNDYN*i + 6] > 0);
+                    m->actuator_dynprm[mjNDYN*i+6] > 0);
     if (!has_mech && dcmotorElecClamped(m, d, i)) {
       return 1;
     }
@@ -4442,12 +4850,12 @@ mjtNum mjd_actuatorLenDeriv(const mjModel* m, const mjData* d, int i) {
   // DC motor controller position loop
   else if (m->actuator_gaintype[i] == mjGAIN_DCMOTOR) {
     int sat = dcmotorSaturation(m, d, i);
-    if ((sat & 1) == 0) {
+    if ((sat & DCMOTOR_SAT_FORCE) == 0) {
       const mjtNum* dynprm = m->actuator_dynprm + mjNDYN*i;
       const mjtNum* gainprm = m->actuator_gainprm + mjNGAIN*i;
       mjtNum te = dynprm[0];
 
-      int v_clamped = (sat & 2) != 0;
+      int v_clamped = (sat & DCMOTOR_SAT_VOLT) != 0;
 
       // controller length derivative dV/dl: torque-space kp through the tau->V map using
       // nameplate resistance; zeroed under Vmax saturation, O(h*ki) integral chain ignored
@@ -4459,7 +4867,7 @@ mjtNum mjd_actuatorLenDeriv(const mjModel* m, const mjData* d, int i) {
       }
 
       if (te > 0) {
-        if (m->actuator_actearly[i] && dVdl != 0 && (sat & 4) == 0) {
+        if (m->actuator_actearly[i] && dVdl != 0 && (sat & DCMOTOR_SAT_DIMAX) == 0) {
           // stateful current with actearly: d(K*next_act)/d(length) through act_dot
           mjtNum R = mj_dcmotorResistance(m, d, i);
           mjtNum K = gainprm[1];
@@ -4509,7 +4917,7 @@ mjtNum mjd_actuatorVelDeriv(const mjModel* m, const mjData* d, int i) {
   else if (m->actuator_biastype[i] == mjBIAS_DCMOTOR) {
     const mjtNum* dynprm = m->actuator_dynprm + mjNDYN*i;
     const mjtNum* gainprm = m->actuator_gainprm + mjNGAIN*i;
-    if (dynprm[0] <= 0 && (sat_dc & 1) == 0) {
+    if (dynprm[0] <= 0 && (sat_dc & DCMOTOR_SAT_FORCE) == 0) {
       mjtNum R = mj_dcmotorResistance(m, d, i);
       mjtNum K = gainprm[1];
       bias_vel -= K * K / R;
@@ -4518,7 +4926,7 @@ mjtNum mjd_actuatorVelDeriv(const mjModel* m, const mjData* d, int i) {
 
   // affine gain
   if (m->actuator_gaintype[i] == mjGAIN_AFFINE) {
-    // extract bias info: prm = [const, kp, kv]
+    // extract gain info: prm = [const, kp, kv]
     gain_vel = (m->actuator_gainprm + mjNGAIN*i)[2];
   }
 
@@ -4537,8 +4945,8 @@ mjtNum mjd_actuatorVelDeriv(const mjModel* m, const mjData* d, int i) {
     const mjtNum* gainprm = m->actuator_gainprm + mjNGAIN*i;
     mjtNum te = dynprm[0];
 
-    if ((sat_dc & 1) == 0) {
-      int v_clamped = (sat_dc & 2) != 0;
+    if ((sat_dc & DCMOTOR_SAT_FORCE) == 0) {
+      int v_clamped = (sat_dc & DCMOTOR_SAT_VOLT) != 0;
 
       // controller velocity derivative dV/dw: torque-space kd through the tau->V map using
       // nameplate resistance, plus back-EMF compensation K, which cancels the physical -K^2/R
@@ -4551,8 +4959,8 @@ mjtNum mjd_actuatorVelDeriv(const mjModel* m, const mjData* d, int i) {
       }
 
       if (te > 0) {
-        if (m->actuator_actearly[i] && (sat_dc & 4) == 0) {
-          // stateful current with actearly: d(K*next_act)/dω
+        if (m->actuator_actearly[i] && (sat_dc & DCMOTOR_SAT_DIMAX) == 0) {
+          // stateful current with actearly: d(K*next_act)/dw
           // includes both back-EMF (-K) and controller (dVdw) through act_dot
           mjtNum R = mj_dcmotorResistance(m, d, i);
           mjtNum K = gainprm[1];
@@ -4584,6 +4992,81 @@ mjtNum mjd_actuatorVelDeriv(const mjModel* m, const mjData* d, int i) {
 }
 
 
+// return 1 if sorted dof indices colind[0..nnz-1] all lie on one ancestor chain
+static int isSingleChain(const int* dof_parentid, const int* colind, int nnz) {
+  if (nnz <= 1) {
+    return 1;
+  }
+  int dof = colind[nnz - 1];
+  for (int k = nnz - 2; k >= 0; k--) {
+    int ck = colind[k];
+    while (dof > ck) {
+      dof = dof_parentid[dof];
+    }
+    if (dof < ck) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+
+// return 1 if two welded bodies share a single kinematic chain (one is ancestor of the other)
+static int isSameBodyChain(const mjModel* m, int b0, int b1) {
+  b0 = m->body_weldid[b0];
+  b1 = m->body_weldid[b1];
+  int d0 = m->body_dofnum[b0] ? m->body_dofadr[b0] + m->body_dofnum[b0] - 1 : -1;
+  int d1 = m->body_dofnum[b1] ? m->body_dofadr[b1] + m->body_dofnum[b1] - 1 : -1;
+  if (d0 < 0 || d1 < 0) {
+    return 1;
+  }
+  if (d0 < d1) {
+    int tmp = d0;
+    d0 = d1;
+    d1 = tmp;
+  }
+  while (d0 > d1) {
+    d0 = m->dof_parentid[d0];
+  }
+  return d0 == d1;
+}
+
+
+// return 1 if actuator i acts solely along one ancestor chain (fitted by qDeriv's D sparsity)
+static int actuatorIsSingleChain(const mjModel* m, const mjData* d, int i) {
+  int id = m->actuator_trnid[2*i];
+  switch ((mjtTrn) m->actuator_trntype[i]) {
+  case mjTRN_JOINT:
+  case mjTRN_JOINTINPARENT:
+    return 1;
+
+  case mjTRN_TENDON:
+    return isSingleChain(m->dof_parentid, m->ten_J_colind + m->ten_J_rowadr[id],
+                         m->ten_J_rownnz[id]);
+
+  case mjTRN_SLIDERCRANK:
+    return isSameBodyChain(m, m->site_bodyid[id], m->site_bodyid[m->actuator_trnid[2*i+1]]);
+
+  case mjTRN_SITE:
+  case mjTRN_SO3:
+    {
+      int refid = m->actuator_trnid[2*i+1];
+      return refid < 0 || isSameBodyChain(m, m->site_bodyid[id], m->site_bodyid[refid]);
+    }
+
+  case mjTRN_BODY:
+    {
+      int oadr = m->actuator_outadr[i];
+      return isSingleChain(m->dof_parentid, d->moment_colind + d->moment_rowadr[oadr],
+                           d->moment_rownnz[oadr]);
+    }
+
+  default:
+    return 0;
+  }
+}
+
+
 // add (d qfrc_actuator / d qvel) to qDeriv
 void mjd_actuator_vel(const mjModel* m, mjData* d) {
   int nactuator = m->nactuator;
@@ -4600,6 +5083,11 @@ void mjd_actuator_vel(const mjModel* m, mjData* d) {
       continue;
     }
 
+    // skip actuators whose transmission spans multiple kinematic branches
+    if (!actuatorIsSingleChain(m, d, i)) {
+      continue;
+    }
+
     // combined scalar derivative
     mjtNum bias_vel = mjd_actuatorVelDeriv(m, d, i);
 
@@ -4607,7 +5095,7 @@ void mjd_actuator_vel(const mjModel* m, mjData* d) {
     if (bias_vel != 0) {
       int oadr = m->actuator_outadr[i];
       for (int k=0; k < m->actuator_outnum[i]; k++) {
-        addJTBJSparse(m, d, d->qDeriv, d->actuator_moment, &bias_vel, 1, oadr+k,
+        addJTBJSparse(m, d->qDeriv, d->actuator_moment, &bias_vel, 1, oadr+k,
                       d->moment_rownnz, d->moment_rowadr, d->moment_colind);
       }
     }
@@ -4617,6 +5105,7 @@ void mjd_actuator_vel(const mjModel* m, mjData* d) {
 
 //----------------- utilities for ellipsoid-based fluid force derivatives --------------------------
 
+// square of scalar value
 static inline mjtNum pow2(const mjtNum val) {
   return val*val;
 }
@@ -4632,17 +5121,17 @@ static inline mjtNum ellipsoid_max_moment(const mjtNum size[3], const int dir) {
 
 // add 3x3 matrix D to one of the four quadrants of the 6x6 matrix B
 //   row_quad and col_quad should be either 0 or 1 (not checked)
-static void addToQuadrant(mjtNum* restrict B, const mjtNum D[9], int col_quad, int row_quad) {
+static void addToQuadrant(mjtNum* restrict B, const mjtNum D[9], int row_quad, int col_quad) {
   int r = 3*row_quad, c = 3*col_quad;
-  B[6*(c+0) + r+0] += D[0];
-  B[6*(c+0) + r+1] += D[1];
-  B[6*(c+0) + r+2] += D[2];
-  B[6*(c+1) + r+0] += D[3];
-  B[6*(c+1) + r+1] += D[4];
-  B[6*(c+1) + r+2] += D[5];
-  B[6*(c+2) + r+0] += D[6];
-  B[6*(c+2) + r+1] += D[7];
-  B[6*(c+2) + r+2] += D[8];
+  B[6*(r+0) + c+0] += D[0];
+  B[6*(r+0) + c+1] += D[1];
+  B[6*(r+0) + c+2] += D[2];
+  B[6*(r+1) + c+0] += D[3];
+  B[6*(r+1) + c+1] += D[4];
+  B[6*(r+1) + c+2] += D[5];
+  B[6*(r+2) + c+0] += D[6];
+  B[6*(r+2) + c+1] += D[7];
+  B[6*(r+2) + c+2] += D[8];
 }
 
 
@@ -5033,7 +5522,7 @@ void mjd_ellipsoidFluid(const mjModel* m, mjData* d, mjtNum* res, int bodyid,
                          d->geom_xpos + 3*geomid,  // Frame of ref's origin.
                          d->subtree_com + 3*m->body_rootid[bodyid],
                          d->geom_xmat + 9*geomid);  // Frame of ref's orientation.
-    // subtract translational component from grom velocity
+    // subtract translational component from geom velocity
     mju_subFrom3(lvel+3, lwind+3);
 
     // get geom global Jacobian: rotation then translation
@@ -5089,7 +5578,7 @@ void mjd_ellipsoidFluid(const mjModel* m, mjData* d, mjtNum* res, int bodyid,
     }
 
     if (mj_isSparse(m)) {
-      addJTBJSparse(m, d, res, J, B, 6, 0, rownnz, rowadr, colind_compressed);
+      addJTBJSparse(m, res, J, B, 6, 0, rownnz, rowadr, colind_compressed);
     } else {
       addJTBJ(m, d, res, J, B, 6);
     }
@@ -5110,7 +5599,7 @@ void mjd_inertiaBoxFluid(const mjModel* m, mjData* d, mjtNum* res, int i) {
   int* colind = mjSTACKALLOC(d, 6*nv, int);
 
   mjtNum lvel[6], wind[6], lwind[6], box[3], B;
-  mjtNum* inertia = m->body_inertia + 3*i;
+  const mjtNum* inertia = m->body_inertia + 3*i;
 
   // equivalent inertia box
   box[0] = mju_sqrt(mju_max(mjMINVAL,
@@ -5175,7 +5664,7 @@ void mjd_inertiaBoxFluid(const mjModel* m, mjData* d, mjtNum* res, int i) {
     B = -mjPI*diam*diam*diam*m->opt.viscosity;
     for (int j=0; j < 3; j++) {
       if (mj_isSparse(m)) {
-        addJTBJSparse(m, d, res, J, &B, 1, j, rownnz, rowadr, colind);
+        addJTBJSparse(m, res, J, &B, 1, j, rownnz, rowadr, colind);
       } else {
         addJTBJ(m, d, res, J+j*nv, &B, 1);
       }
@@ -5185,7 +5674,7 @@ void mjd_inertiaBoxFluid(const mjModel* m, mjData* d, mjtNum* res, int i) {
     B = -3.0*mjPI*diam*m->opt.viscosity;
     for (int j=0; j < 3; j++) {
       if (mj_isSparse(m)) {
-        addJTBJSparse(m, d, res, J, &B, 1, 3+j, rownnz, rowadr, colind);
+        addJTBJSparse(m, res, J, &B, 1, 3+j, rownnz, rowadr, colind);
       } else {
         addJTBJ(m, d, res, J+3*nv+j*nv, &B, 1);
       }
@@ -5199,7 +5688,7 @@ void mjd_inertiaBoxFluid(const mjModel* m, mjData* d, mjtNum* res, int i) {
     B = -m->opt.density*box[0]*(box[1]*box[1]*box[1]*box[1]+box[2]*box[2]*box[2]*box[2])*
         2*mju_abs(lvel[0])/64.0;
     if (mj_isSparse(m)) {
-      addJTBJSparse(m, d, res, J, &B, 1, 0, rownnz, rowadr, colind);
+      addJTBJSparse(m, res, J, &B, 1, 0, rownnz, rowadr, colind);
     } else {
       addJTBJ(m, d, res, J, &B, 1);
     }
@@ -5209,7 +5698,7 @@ void mjd_inertiaBoxFluid(const mjModel* m, mjData* d, mjtNum* res, int i) {
     B = -m->opt.density*box[1]*(box[0]*box[0]*box[0]*box[0]+box[2]*box[2]*box[2]*box[2])*
         2*mju_abs(lvel[1])/64.0;
     if (mj_isSparse(m)) {
-      addJTBJSparse(m, d, res, J, &B, 1, 1, rownnz, rowadr, colind);
+      addJTBJSparse(m, res, J, &B, 1, 1, rownnz, rowadr, colind);
     } else {
       addJTBJ(m, d, res, J+nv, &B, 1);
     }
@@ -5219,7 +5708,7 @@ void mjd_inertiaBoxFluid(const mjModel* m, mjData* d, mjtNum* res, int i) {
     B = -m->opt.density*box[2]*(box[0]*box[0]*box[0]*box[0]+box[1]*box[1]*box[1]*box[1])*
         2*mju_abs(lvel[2])/64.0;
     if (mj_isSparse(m)) {
-      addJTBJSparse(m, d, res, J, &B, 1, 2, rownnz, rowadr, colind);
+      addJTBJSparse(m, res, J, &B, 1, 2, rownnz, rowadr, colind);
     } else {
       addJTBJ(m, d, res, J+2*nv, &B, 1);
     }
@@ -5227,7 +5716,7 @@ void mjd_inertiaBoxFluid(const mjModel* m, mjData* d, mjtNum* res, int i) {
     // lfrc[3] -= 0.5*m->opt.density*box[1]*box[2]*mju_abs(lvel[3])*lvel[3];
     B = -0.5*m->opt.density*box[1]*box[2]*2*mju_abs(lvel[3]);
     if (mj_isSparse(m)) {
-      addJTBJSparse(m, d, res, J, &B, 1, 3, rownnz, rowadr, colind);
+      addJTBJSparse(m, res, J, &B, 1, 3, rownnz, rowadr, colind);
     } else {
       addJTBJ(m, d, res, J+3*nv, &B, 1);
     }
@@ -5235,7 +5724,7 @@ void mjd_inertiaBoxFluid(const mjModel* m, mjData* d, mjtNum* res, int i) {
     // lfrc[4] -= 0.5*m->opt.density*box[0]*box[2]*mju_abs(lvel[4])*lvel[4];
     B = -0.5*m->opt.density*box[0]*box[2]*2*mju_abs(lvel[4]);
     if (mj_isSparse(m)) {
-      addJTBJSparse(m, d, res, J, &B, 1, 4, rownnz, rowadr, colind);
+      addJTBJSparse(m, res, J, &B, 1, 4, rownnz, rowadr, colind);
     } else {
       addJTBJ(m, d, res, J+4*nv, &B, 1);
     }
@@ -5243,7 +5732,7 @@ void mjd_inertiaBoxFluid(const mjModel* m, mjData* d, mjtNum* res, int i) {
     // lfrc[5] -= 0.5*m->opt.density*box[0]*box[1]*mju_abs(lvel[5])*lvel[5];
     B = -0.5*m->opt.density*box[0]*box[1]*2*mju_abs(lvel[5]);
     if (mj_isSparse(m)) {
-      addJTBJSparse(m, d, res, J, &B, 1, 5, rownnz, rowadr, colind);
+      addJTBJSparse(m, res, J, &B, 1, 5, rownnz, rowadr, colind);
     } else {
       addJTBJ(m, d, res, J+5*nv, &B, 1);
     }
@@ -5321,6 +5810,12 @@ void mjd_passive_vel(const mjModel* m, mjData* d) {
       if (treenum == 2 && !d->tree_awake[id1] && !d->tree_awake[id2]) continue;
     }
 
+    // exclude tendons spanning multiple kinematic branches (outside D sparsity)
+    if (!isSingleChain(m->dof_parentid, m->ten_J_colind + m->ten_J_rowadr[i],
+                       m->ten_J_rownnz[i])) {
+      continue;
+    }
+
     mjtNum B, dTdv;
     if (mj_tendonCable(m, d, i, NULL, NULL, NULL, NULL, &dTdv)) {
       B = -dTdv;
@@ -5337,7 +5832,7 @@ void mjd_passive_vel(const mjModel* m, mjData* d) {
     }
 
     // add sparse
-    addJTBJSparse(m, d, d->qDeriv, d->ten_J, &B, 1, i,
+    addJTBJSparse(m, d->qDeriv, d->ten_J, &B, 1, i,
                   m->ten_J_rownnz, m->ten_J_rowadr, m->ten_J_colind);
   }
 }

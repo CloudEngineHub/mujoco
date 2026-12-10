@@ -6213,7 +6213,7 @@ TEST_F(ForwardTest, DiscreteArticulatedFlexNewtonMatchesCG) {
       // body in contact
       R"(
   <mujoco>
-    <option timestep="0.001" integrator="discrete" solver="CG" tolerance="1e-14" iterations="2000"/>
+    <option timestep="0.001" integrator="discrete" solver="CG" tolerance="1e-14" iterations="3000"/>
     <worldbody>
       <geom type="plane" size="2 2 .1"/>
       <body name="arm" pos="0 0 .13">
@@ -8345,7 +8345,7 @@ TEST_F(ForwardTest, DiscretePGSInverseConsistency) {
 }
 
 // standalone free bodies receive the local gyroscopic treatment under discrete
-// (mj_discreteGyro): a tumbling body must match implicitfast, which reinstates
+// (discreteGyro): a tumbling body must match implicitfast, which reinstates
 // the same derivative -- the two integrators coincide on this model by design
 TEST_F(ForwardTest, DiscreteGyroMatchesImplicitfast) {
   static const char* const kXml = R"(
@@ -9527,8 +9527,8 @@ TEST_F(ForwardTest, DiscreteMetricTimers) {
 
 // Under constrained discrete Newton with warmstart enabled, mj_forward/mj_step
 // skips mj_effSolve and efc_b by default (zeroing qacc_smooth and efc_b and
-// avoiding lazy effChol fills) while matching the non-skipped trajectory, and
-// mj_fwdAcceleration computes qacc_smooth on demand.
+// deferring lazy effChol reservation/fill) while matching the non-skipped
+// trajectory, and mj_fwdAcceleration computes qacc_smooth on demand.
 TEST_F(ForwardTest, DiscreteNewtonSkipsQaccSmoothByDefault) {
   constexpr char kXml[] = R"(
   <mujoco>
@@ -9564,8 +9564,8 @@ TEST_F(ForwardTest, DiscreteNewtonSkipsQaccSmoothByDefault) {
     mj_step(model.get(), data.get());
     mj_step(model_ref.get(), data_ref.get());
     ASSERT_GT(data->nefc, 0);
-    ASSERT_GT(data->nefmL, 0);
-    EXPECT_EQ(data->efm_L[0], 2) << "effCholFill must not run at step " << step;
+    EXPECT_TRUE(data->nefmL == 0 || data->efm_L[0] < 0)
+        << "effChol must not be reserved at step " << step;
     for (int i = 0; i < model->nv; i++) {
       EXPECT_EQ(data->qacc_smooth[i], 0)
           << "qacc_smooth[" << i << "] not zeroed at step " << step;
@@ -9596,8 +9596,9 @@ TEST_F(ForwardTest, DiscreteNewtonSkipsQaccSmoothByDefault) {
   // qacc_smooth and efc_b on demand.
   mj_forward(model.get(), data.get());
   mj_forward(model_ref.get(), data_ref.get());
-  EXPECT_EQ(data->efm_L[0], 2);
+  EXPECT_TRUE(data->nefmL == 0 || data->efm_L[0] < 0);
   mj_fwdAcceleration(model.get(), data.get());
+  ASSERT_GT(data->nefmL, 0);
   EXPECT_EQ(data->efm_L[0], 1);
   EXPECT_THAT(AsVector(data->qacc_smooth, model->nv),
               Pointwise(MjNear(1e-9, 1e-3),
@@ -9614,7 +9615,7 @@ TEST_F(ForwardTest, DiscreteNewtonSkipsQaccSmoothByDefault) {
   mju_copy(data->qacc_warmstart, data->qacc, model->nv);
   mj_forward(model.get(), data.get());
   EXPECT_EQ(data->solver_niter[0], 0);
-  EXPECT_EQ(data->efm_L[0], 2);
+  EXPECT_TRUE(data->nefmL == 0 || data->efm_L[0] < 0);
 
   // Primal NoSlip also skips qacc_smooth and matches reference.
   model->opt.noslip_iterations = 3;
@@ -9625,7 +9626,7 @@ TEST_F(ForwardTest, DiscreteNewtonSkipsQaccSmoothByDefault) {
   mj_resetData(model_ref.get(), data_ref.get());
   mj_step(model.get(), data.get());
   mj_step(model_ref.get(), data_ref.get());
-  EXPECT_EQ(data->efm_L[0], 2);
+  EXPECT_TRUE(data->nefmL == 0 || data->efm_L[0] < 0);
   EXPECT_EQ(data->qacc_smooth[0], 0);
   EXPECT_THAT(
       AsVector(data->qacc, model->nv),
@@ -9684,7 +9685,7 @@ TEST_F(ForwardTest, DiscreteNewtonQaccSmoothGuardrails) {
   model_ref->opt.disableflags |= mjDSBL_ISLAND;
   mj_forward(model.get(), data.get());
   mj_forward(model_ref.get(), data_ref.get());
-  EXPECT_EQ(data->efm_L[0], 2);
+  EXPECT_TRUE(data->nefmL == 0 || data->efm_L[0] < 0);
   EXPECT_EQ(data->qacc_smooth[2], 0);
   EXPECT_THAT(
       AsVector(data->qacc, model->nv),
@@ -9776,8 +9777,8 @@ TEST_F(ForwardTest, DiscreteCGSkipsQaccSmoothByDefault) {
     mj_step(model.get(), data.get());
     mj_step(model_ref.get(), data_ref.get());
     ASSERT_GT(data->nefc, 0);
-    ASSERT_GT(data->nefmL, 0);
-    EXPECT_EQ(data->efm_L[0], 2) << "effCholFill must not run at step " << step;
+    EXPECT_TRUE(data->nefmL == 0 || data->efm_L[0] < 0)
+        << "effChol must not be reserved at step " << step;
     for (int i = 0; i < model->nv; i++) {
       EXPECT_EQ(data->qacc_smooth[i], 0)
           << "qacc_smooth[" << i << "] not zeroed at step " << step;
@@ -9801,8 +9802,9 @@ TEST_F(ForwardTest, DiscreteCGSkipsQaccSmoothByDefault) {
   mju_copy(data_ref->qvel, data->qvel, model->nv);
   mj_forward(model.get(), data.get());
   mj_forward(model_ref.get(), data_ref.get());
-  EXPECT_EQ(data->efm_L[0], 2);
+  EXPECT_TRUE(data->nefmL == 0 || data->efm_L[0] < 0);
   mj_fwdAcceleration(model.get(), data.get());
+  ASSERT_GT(data->nefmL, 0);
   EXPECT_EQ(data->efm_L[0], 1);
   EXPECT_THAT(AsVector(data->qacc_smooth, model->nv),
               Pointwise(MjNear(1e-10, 1e-4),
@@ -9821,14 +9823,15 @@ TEST_F(ForwardTest, DiscreteCGSkipsQaccSmoothByDefault) {
   mj_resetData(model_ref.get(), data_ref.get());
   mj_step(model.get(), data.get());
   mj_step(model_ref.get(), data_ref.get());
-  EXPECT_EQ(data->efm_L[0], 2);
+  EXPECT_TRUE(data->nefmL == 0 || data->efm_L[0] < 0);
   EXPECT_EQ(data->qacc_smooth[0], 0);
   EXPECT_THAT(
       AsVector(data->qacc, model->nv),
       Pointwise(MjNear(1e-6, 1e-2), AsVector(data_ref->qacc, model->nv)));
 
-  // 2D flex + unconstrained free ball: CG runs monolithically (effCholReserved)
-  // so it still skips qacc_smooth and solves the unconstrained free ball too.
+  // 2D flex + unconstrained free ball: CG runs monolithically
+  // (mj_effCGMonolithic) so it still skips qacc_smooth and solves the
+  // unconstrained free ball too.
   constexpr char kClothAndBallXml[] = R"(
   <mujoco>
     <option integrator="discrete" solver="CG" iterations="200"
@@ -9861,7 +9864,7 @@ TEST_F(ForwardTest, DiscreteCGSkipsQaccSmoothByDefault) {
   mj_forward(mixed_ref.get(), mixed_ref_data.get());
   ASSERT_GT(mixed_data->nisland, 0);
   ASSERT_LT(mixed_data->nidof, mixed->nv);
-  EXPECT_EQ(mixed_data->efm_L[0], 2);
+  EXPECT_TRUE(mixed_data->nefmL == 0 || mixed_data->efm_L[0] < 0);
   EXPECT_EQ(mixed_data->qacc_smooth[2], 0);
   EXPECT_THAT(
       AsVector(mixed_data->qacc, mixed->nv),
@@ -9924,6 +9927,261 @@ TEST_F(ForwardTest, DiscreteCGSkipsQaccSmoothByDefault) {
   ASSERT_GT(rod_data->nefc, 0);
   EXPECT_EQ(rod_data->efm_L[0], 1);
   EXPECT_NE(rod_data->qacc_smooth[2], 0);
+}
+
+// free-falling pair coupled by cross-branch damping conserves total momentum
+// (exact g = -9.81 m/s^2 acceleration, no phantom drag on common-mode motion)
+TEST_F(ForwardTest, CrossBranchFreeFallMomentumConservation) {
+  static constexpr char kSpatialXml[] = R"(
+  <mujoco>
+    <worldbody>
+      <body pos="0 0 1">
+        <joint type="slide" axis="0 0 1"/>
+        <geom size=".05" mass="1"/>
+        <site name="s0"/>
+      </body>
+      <body pos="0 0 2">
+        <joint type="slide" axis="0 0 1"/>
+        <geom size=".05" mass="1"/>
+        <site name="s1"/>
+      </body>
+    </worldbody>
+    <tendon>
+      <spatial name="t" damping="100">
+        <site site="s0"/>
+        <site site="s1"/>
+      </spatial>
+    </tendon>
+  </mujoco>
+  )";
+
+  static constexpr char kFixedActXml[] = R"(
+  <mujoco>
+    <worldbody>
+      <body pos="-0.2 0 1">
+        <joint name="j0" type="slide" axis="0 0 1"/>
+        <geom size=".05" mass="1"/>
+      </body>
+      <body pos="0.2 0 1">
+        <joint name="j1" type="slide" axis="0 0 1"/>
+        <geom size=".05" mass="1"/>
+      </body>
+    </worldbody>
+    <tendon>
+      <fixed name="t">
+        <joint joint="j0" coef="1"/>
+        <joint joint="j1" coef="-1"/>
+      </fixed>
+    </tendon>
+    <actuator>
+      <general tendon="t" biastype="affine" biasprm="0 0 -100"/>
+    </actuator>
+  </mujoco>
+  )";
+
+  static constexpr char kSiteRefXml[] = R"(
+  <mujoco>
+    <worldbody>
+      <body pos="0 0 1">
+        <joint type="slide" axis="0 0 1"/>
+        <geom size=".05" mass="1"/>
+        <site name="s0"/>
+      </body>
+      <body pos="0 0 2">
+        <joint type="slide" axis="0 0 1"/>
+        <geom size=".05" mass="1"/>
+        <site name="s1"/>
+      </body>
+    </worldbody>
+    <actuator>
+      <general site="s0" refsite="s1" gear="0 0 1 0 0 0"
+               biastype="affine" biasprm="0 0 -100"/>
+    </actuator>
+  </mujoco>
+  )";
+
+  static constexpr char kCableXml[] = R"(
+  <mujoco>
+    <worldbody>
+      <body pos="0 0 1">
+        <joint type="slide" axis="0 0 1"/>
+        <geom size=".05" mass="1"/>
+        <site name="s0"/>
+      </body>
+      <body pos="0 0 2">
+        <joint type="slide" axis="0 0 1"/>
+        <geom size=".05" mass="1"/>
+        <site name="s1"/>
+      </body>
+    </worldbody>
+    <tendon>
+      <spatial stiffness="10" damping="100" springlength="0 0.5">
+        <site site="s0"/>
+        <site site="s1"/>
+      </spatial>
+    </tendon>
+  </mujoco>
+  )";
+
+  for (const char* xml : {kSpatialXml, kFixedActXml, kSiteRefXml, kCableXml}) {
+    for (mjtIntegrator integ : {mjINT_IMPLICIT, mjINT_IMPLICITFAST}) {
+      char error[1024] = "";
+      MjModelPtr model = LoadModelFromString(xml, error, sizeof(error));
+      ASSERT_THAT(model.get(), NotNull()) << error;
+      mjModel* m = model.get();
+      m->opt.integrator = integ;
+      MjDataPtr data = MakeData(model);
+      mjData* d = data.get();
+      d->qvel[0] = -1.0;
+      d->qvel[1] = -1.0;
+      mjtNum p0 = d->qvel[0] + d->qvel[1];
+      mjtNum h = m->opt.timestep;
+      mj_step(m, d);
+      mjtNum a_com = 0.5 * ((d->qvel[0] + d->qvel[1]) - p0) / h;
+      EXPECT_NEAR(a_com, -9.81, MjTol(1e-11, 1e-4));
+      EXPECT_EQ(d->warning[mjWARN_INERTIA].number, 0);
+    }
+  }
+}
+
+// shared-ancestor cross-branch damping keeps the factored inertia matrix SPD
+// at b=500..1000 (single step at 5 ms checks no inertia warning, not stability:
+// multi-step rollout at 5 ms exceeds h*b*J'M^-1 J = 7.5/15 > 2 and diverges
+// explicitly); second check rolls out stably below the explicit limit h = 0.4/b
+TEST_F(ForwardTest, CrossBranchSharedAncestorSPD) {
+  static constexpr char kXml[] = R"(
+  <mujoco>
+    <option timestep="0.005" gravity="0 0 0"/>
+    <worldbody>
+      <body>
+        <joint name="p" type="slide" axis="1 0 0"/>
+        <geom size=".05" mass="1"/>
+        <body pos="0 0.3 0">
+          <joint name="l" type="slide" axis="1 0 0"/>
+          <geom size=".05" mass="1"/>
+        </body>
+        <body pos="0 -0.3 0">
+          <joint name="r" type="slide" axis="1 0 0"/>
+          <geom size=".05" mass="1"/>
+        </body>
+      </body>
+    </worldbody>
+    <tendon>
+      <fixed name="t" damping="500">
+        <joint joint="p" coef="1"/>
+        <joint joint="l" coef="1"/>
+        <joint joint="r" coef="1"/>
+      </fixed>
+    </tendon>
+  </mujoco>
+  )";
+
+  for (mjtNum b : {mjtNum(500), mjtNum(1000)}) {
+    for (mjtIntegrator integ : {mjINT_IMPLICIT, mjINT_IMPLICITFAST}) {
+      char error[1024] = "";
+      MjModelPtr model = LoadModelFromString(kXml, error, sizeof(error));
+      ASSERT_THAT(model.get(), NotNull()) << error;
+      mjModel* m = model.get();
+      m->opt.integrator = integ;
+      m->tendon_damping[0] = b;
+
+      // single step at h = 0.005 (h*b*J'M^-1 J = 7.5/15 > 2, so multi-step
+      // explicit rollout diverges here): checks only that the factored matrix
+      // equals M (strictly SPD, zero inertia warnings) rather than an
+      // indefinite masked M - h*qDeriv
+      MjDataPtr data = MakeData(model);
+      mjData* d = data.get();
+      d->qvel[0] = 0.0;
+      d->qvel[1] = 1.0;
+      d->qvel[2] = -0.5;
+      mj_step(m, d);
+      EXPECT_EQ(d->warning[mjWARN_INERTIA].number, 0) << "b=" << b;
+      for (int i = 0; i < m->nv; i++) {
+        EXPECT_TRUE(std::isfinite(d->qvel[i]));
+      }
+
+      // rollout below explicit limit h*b*J'M^-1 J < 2 (J'M^-1 J = 3 -> dt_crit
+      // = 2/(3*b))
+      mj_resetData(m, d);
+      m->opt.timestep = 0.4 / b;
+      d->qvel[1] = 1.0;
+      d->qvel[2] = -0.3;
+      mjtNum vten0 = d->qvel[0] + d->qvel[1] + d->qvel[2];
+      for (int step = 0; step < 50; step++) {
+        mj_step(m, d);
+        ASSERT_EQ(d->warning[mjWARN_INERTIA].number, 0);
+      }
+      mjtNum vten1 = d->qvel[0] + d->qvel[1] + d->qvel[2];
+      EXPECT_LT(mju_abs(vten1), 0.1 * mju_abs(vten0)) << "b=" << b;
+    }
+  }
+}
+
+// k=3 sibling branches under a shared root stay stable below the explicit limit
+TEST_F(ForwardTest, CrossBranchThreeBranchesStable) {
+  static constexpr char kXml[] = R"(
+  <mujoco>
+    <option gravity="0 0 0"/>
+    <worldbody>
+      <body>
+        <joint name="root" type="slide" axis="1 0 0"/>
+        <geom size=".05" mass="1"/>
+        <body pos="0 0.2 0">
+          <joint name="b1" type="slide" axis="1 0 0"/>
+          <geom size=".05" mass="1"/>
+        </body>
+        <body>
+          <joint name="b2" type="slide" axis="1 0 0"/>
+          <geom size=".05" mass="1"/>
+        </body>
+        <body pos="0 -0.2 0">
+          <joint name="b3" type="slide" axis="1 0 0"/>
+          <geom size=".05" mass="1"/>
+        </body>
+      </body>
+    </worldbody>
+    <tendon>
+      <fixed name="t" damping="200">
+        <joint joint="root" coef="0.5"/>
+        <joint joint="b1" coef="0.5"/>
+        <joint joint="b2" coef="0.5"/>
+        <joint joint="b3" coef="0.5"/>
+      </fixed>
+    </tendon>
+  </mujoco>
+  )";
+
+  for (mjtIntegrator integ : {mjINT_IMPLICIT, mjINT_IMPLICITFAST}) {
+    char error[1024] = "";
+    MjModelPtr model = LoadModelFromString(kXml, error, sizeof(error));
+    ASSERT_THAT(model.get(), NotNull()) << error;
+    mjModel* m = model.get();
+    m->opt.integrator = integ;
+    MjDataPtr data = MakeData(model);
+    mjData* d = data.get();
+    d->qvel[0] = 0.2;
+    d->qvel[1] = 1.0;
+    d->qvel[2] = -0.6;
+    d->qvel[3] = 0.4;
+    mj_forward(m, d);
+    mjtNum ke0 = 0;
+    {
+      mjtNum Mv[4];
+      mj_mulM(m, d, Mv, d->qvel);
+      ke0 = 0.5 * mju_dot(d->qvel, Mv, m->nv);
+    }
+    mjtNum prev_ke = ke0;
+    for (int step = 0; step < 50; step++) {
+      mj_step(m, d);
+      ASSERT_EQ(d->warning[mjWARN_INERTIA].number, 0);
+      mjtNum Mv[4];
+      mj_mulM(m, d, Mv, d->qvel);
+      mjtNum ke = 0.5 * mju_dot(d->qvel, Mv, m->nv);
+      EXPECT_LE(ke, prev_ke + MjTol(1e-12, 1e-5)) << "step=" << step;
+      prev_ke = ke;
+    }
+    EXPECT_LT(prev_ke, ke0);
+  }
 }
 
 }  // namespace

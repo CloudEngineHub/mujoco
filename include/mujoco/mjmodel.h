@@ -136,7 +136,7 @@ typedef struct mjVisual_ {        // visualization options
     int   cameraid;               // initial camera id (-1: free)
     int   orthographic;           // is the free camera orthographic (0: no, 1: yes)
     float fovy;                   // y field-of-view of free camera (orthographic ? length : degree)
-    float ipd;                    // inter-pupilary distance for free camera
+    float ipd;                    // inter-pupillary distance for free camera
     float azimuth;                // initial azimuth of free camera (degrees)
     float elevation;              // initial elevation of free camera (degrees)
     float linewidth;              // line width for wireframe and ray rendering
@@ -278,7 +278,8 @@ typedef struct mjModel_ {
   mjtSize nefmCvert;              // number of sparse metric factor ordering slots
   mjtSize nflexelemedge;          // number of element edge ids in all flexes
   mjtSize nflexshelldata;         // number of shell fragment vertex ids in all flexes
-  mjtSize nflexcell;              // number of finite cells in all interpolated flexes
+  mjtSize nflexcell;              // number of finite cells/quads in interpolated flexes
+  mjtSize nflexcagevert;          // number of cage-bound vertices in all shell flexes
   mjtSize nflextexcoord;          // number of vertices with texture coordinates
   mjtSize nJfe;                   // number of non-zeros in sparse flexedge Jacobian matrix
   mjtSize nmesh;                  // number of meshes
@@ -301,10 +302,10 @@ typedef struct mjModel_ {
   mjtSize nhfield;                // number of heightfields
   mjtSize nhfielddata;            // number of data points in all heightfields
   mjtSize ntex;                   // number of textures
-  mjtSize ntexdata;               // number of bytes in texture rgb data
+  mjtSize ntexdata;               // number of bytes in texture pixel data
   mjtSize nmat;                   // number of materials
   mjtSize npair;                  // number of predefined geom pairs
-  mjtSize nexclude;               // number of excluded geom pairs
+  mjtSize nexclude;               // number of excluded body pairs
   mjtSize neq;                    // number of equality constraints
   mjtSize ntendon;                // number of tendons
   mjtSize nJten;                  // number of non-zeros in sparse ten_J matrix
@@ -384,7 +385,7 @@ typedef struct mjModel_ {
   int*      body_geomnum;         // number of geoms                          (nbody x 1)
   int*      body_geomadr;         // start addr of geoms; -1: no geoms        (nbody x 1)
   mjtByte*  body_simple;          // 1: diag M; 2: diag M, sliders only       (nbody x 1)
-  mjtByte*  body_sameframe;       // same frame as inertia (mjtSameframe)     (nbody x 1)
+  mjtByte*  body_sameframe;       // same frame as inertia (mjtSameFrame)     (nbody x 1)
   mjtNum*   body_pos;             // position offset rel. to parent body      (nbody x 3)
   mjtNum*   body_quat;            // orientation offset rel. to parent body   (nbody x 4)
   mjtNum*   body_ipos;            // local position of center of mass         (nbody x 3)
@@ -472,7 +473,7 @@ typedef struct mjModel_ {
   int*      geom_group;           // group for visibility                     (ngeom x 1)
   int*      geom_priority;        // geom contact priority                    (ngeom x 1)
   int*      geom_plugin;          // plugin instance id; -1: not in use       (ngeom x 1)
-  mjtByte*  geom_sameframe;       // same frame as body (mjtSameframe)        (ngeom x 1)
+  mjtByte*  geom_sameframe;       // same frame as body (mjtSameFrame)        (ngeom x 1)
   mjtBool*  geom_castshadow;      // does geom cast shadows                   (ngeom x 1)
   mjtNum*   geom_solref;          // constraint solver reference: contact     (ngeom x mjNREF)
   mjtNum*   geom_solimp;          // constraint solver impedance: contact     (ngeom x mjNIMP)
@@ -496,7 +497,7 @@ typedef struct mjModel_ {
   int*      site_dataid;          // id of site's mesh; -1: none              (nsite x 1)
   int*      site_matid;           // material id for rendering; -1: none      (nsite x 1)
   int*      site_group;           // group for visibility                     (nsite x 1)
-  mjtByte*  site_sameframe;       // same frame as body (mjtSameframe)        (nsite x 1)
+  mjtByte*  site_sameframe;       // same frame as body (mjtSameFrame)        (nsite x 1)
   mjtNum*   site_size;            // geom size for rendering                  (nsite x 3)
   mjtNum*   site_pos;             // local position offset rel. to body       (nsite x 3)
   mjtNum*   site_quat;            // local orientation offset rel. to body    (nsite x 4)
@@ -514,9 +515,9 @@ typedef struct mjModel_ {
   mjtNum*   cam_mat0;             // global orientation in qpos0              (ncam x 9)
   int*      cam_projection;       // projection type (mjtProjection)          (ncam x 1)
   mjtNum*   cam_fovy;             // y field-of-view (ortho ? len : deg)      (ncam x 1)
-  mjtNum*   cam_ipd;              // inter-pupilary distance                  (ncam x 1)
+  mjtNum*   cam_ipd;              // inter-pupillary distance                 (ncam x 1)
   int*      cam_resolution;       // resolution: pixels [width, height]       (ncam x 2)
-  int*      cam_output;           // output types (mjtCamOut bit flags)       (ncam x 1)
+  int*      cam_output;           // output types (mjtCamOutBit)              (ncam x 1)
   float*    cam_sensorsize;       // sensor size: length [width, height]      (ncam x 2)
   float*    cam_intrinsic;        // [focal length; principal point]          (ncam x 4)
   float*    cam_distortion;       // lens distortion coefficients             (ncam x mjNDISTCOEF)
@@ -564,9 +565,10 @@ typedef struct mjModel_ {
   int*      flex_dim;             // 1: lines, 2: triangles, 3: tetrahedra    (nflex x 1)
   int*      flex_matid;           // material id for rendering                (nflexelem x 1)
   int*      flex_group;           // group for visibility                     (nflex x 1)
-  int*      flex_interp;          // interpolation (0: vertex, 1: nodes)      (nflex x 1)
+  int*      flex_interp;          // interp (0: vertex, >0: vol, <0: shell)   (nflex x 1)
   int*      flex_cellnum;         // finite cell num per dimension            (nflex x 3)
-  int*      flex_celladr;         // first cell address; -1: not interpolated (nflex x 1)
+  int*      flex_celladr;         // first cell/quad address; -1: not interp  (nflex x 1)
+  int*      flex_cagevertadr;     // first cage-bound vert address; -1: none  (nflex x 1)
   int*      flex_nodeadr;         // first node address                       (nflex x 1)
   int*      flex_nodenum;         // number of nodes                          (nflex x 1)
   int*      flex_vertadr;         // first vertex address                     (nflex x 1)
@@ -588,6 +590,9 @@ typedef struct mjModel_ {
   int*      flex_vertbodyid;      // vertex body ids                          (nflexvert x 1)
   int*      flex_vertcell;        // finite cell index for vertex; -1: none   (nflexvert x 1)
   mjtBool*  flex_cellempty;       // is finite cell empty (pruned)            (nflexcell x 1)
+  mjtBool*  flex_cagediag;        // shell quad diagonal split (0:0-2, 1:1-3) (nflexcell x 1)
+  int*      flex_vertnode;        // 4 local cage node ids per bound vertex   (nflexcagevert x 4)
+  mjtNum*   flex_vertweight;      // 4 linear cage weights per bound vertex   (nflexcagevert x 4)
   int*      flex_edge;            // edge vertex ids (2 per edge)             (nflexedge x 2)
   int*      flex_edgeflap;        // adjacent vertex ids (dim=2 only)         (nflexedge x 2)
   int*      flex_elem;            // element vertex ids (dim+1 per elem)      (nflexelemdata x 1)
@@ -809,14 +814,14 @@ typedef struct mjModel_ {
   mjtBool*  actuator_actearly;    // step activation before force             (nactuator x 1)
   int*      actuator_history;     // history buffer: [nsample, interp]        (nactuator x 2)
   int*      actuator_historyadr;  // address in history buffer; -1: none      (nactuator x 1)
-  mjtNum*   actuator_delay;       // delay time; 0: no delay                  (nactuator x 1)
+  mjtNum*   actuator_delay;       // delay time in seconds; 0: no delay       (nactuator x 1)
   mjtNum*   actuator_damping;     // linear damping coefficient               (nactuator x 1)
   mjtNum*   actuator_dampingpoly; // high-order damping coefficients          (nactuator x mjNPOLY)
   mjtNum*   actuator_armature;    // armature added to target (joint, tendon) (nactuator x 1)
   int*      actuator_group;       // group for visibility                     (nactuator x 1)
   mjtNum*   actuator_user;        // user data                                (nactuator x nuser_actuator)
   int*      actuator_plugin;      // plugin instance id; -1: not a plugin     (nactuator x 1)
-  mjtBool*  actuator_forcelimited;// is force limited                         (nactuator x 1)
+  mjtBool*  actuator_forcelimited; // is force limited                        (nactuator x 1)
   mjtNum*   actuator_forcerange;  // range of forces                          (nactuator x 2)
   mjtBool*  actuator_ctrllimited; // is control limited                       (nu x 1)
   mjtNum*   actuator_ctrlrange;   // range of controls                        (nu x 2)
@@ -863,7 +868,7 @@ typedef struct mjModel_ {
   char*     text_data;            // array of all text fields (0-terminated)  (ntextdata x 1)
 
   // custom tuple fields
-  int*      tuple_adr;            // address of text in text_data             (ntuple x 1)
+  int*      tuple_adr;            // address of tuple in tuple_obj*           (ntuple x 1)
   int*      tuple_size;           // number of objects in tuple               (ntuple x 1)
   int*      tuple_objtype;        // array of object types in all tuples      (ntupledata x 1)
   int*      tuple_objid;          // array of object ids in all tuples        (ntupledata x 1)

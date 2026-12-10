@@ -17,8 +17,8 @@
 #include <mujoco/mjdata.h>
 #include <mujoco/mjmacro.h>
 #include <mujoco/mjmodel.h>
-#include <mujoco/mjtype.h>
 #include <mujoco/mjsan.h>  // IWYU pragma: keep
+#include <mujoco/mjtype.h>
 #include "engine/engine_collision_convex.h"
 #include "engine/engine_collision_primitive.h"
 #include "engine/engine_core_util.h"
@@ -514,7 +514,7 @@ static int boxTriangle(mjPreContact* con, mjtNum margin, const mjtNum* pos,
     mjtNum (*cur)[3] = latcur[best_j];
     mjtNum accepted[mjBOXBOX_MAXVERT][2];
     int naccept = 0;
-    // clipped vertices are rounded relative to the size of the triangle, not of the box
+    // merge clipped vertices within box-face-scaled dupeps plus coordinate-scaled touch tolerance
     mjtNum dupe2 = dupeps * (size[ax0]*size[ax0] + size[ay0]*size[ay0]) + touch*touch;
     for (int m=0; m < nlat[best_j] && cnt < mjMAXCONPAIR; m++) {
       mjtNum dist = best_s*cur[m][best_j] - size[best_j] - rt;
@@ -1360,8 +1360,8 @@ static int capsuleTetrahedron(mjPreContact* con, mjtNum margin, const mjtNum pa[
 int mjc_PlaneFlex(const mjModel* m, mjData* d, mjPreContact* con, int* vert, int g, int f,
                   mjtNum margin) {
   mjtNum radius = m->flex_radius[f];
-  mjtNum* pos = d->geom_xpos + 3*g;
-  mjtNum* mat = d->geom_xmat + 9*g;
+  const mjtNum* pos = d->geom_xpos + 3*g;
+  const mjtNum* mat = d->geom_xmat + 9*g;
   mjtNum normal[3] = {mat[2], mat[5], mat[8]};
 
   // prepare contact parameters (same for all vertices)
@@ -1374,7 +1374,7 @@ int mjc_PlaneFlex(const mjModel* m, mjData* d, mjPreContact* con, int* vert, int
   // collide all flex vertices with plane
   int ncon = 0;
   for (int i = 0; i < flex_vertnum; i++) {
-    mjtNum* v = d->flexvert_xpos + 3*(m->flex_vertadr[f] + i);
+    const mjtNum* v = d->flexvert_xpos + 3*(m->flex_vertadr[f] + i);
 
     // distance from plane to vertex
     mjtNum dif[3] = {v[0] - pos[0], v[1] - pos[1], v[2] - pos[2]};
@@ -1465,11 +1465,11 @@ static int filterBox(const mjtNum aabb1[6], const mjtNum aabb2[6], mjtNum margin
 
 
 // make capsule from two flex vertices
-static void makeCapsule(const mjModel* m, mjData* d, int f, const int vid[2],
+static void makeCapsule(const mjModel* m, const mjData* d, int f, const int vid[2],
                         mjtNum pos[3], mjtNum mat[9], mjtNum size[2]) {
   // get vertex positions
-  mjtNum* v1 = d->flexvert_xpos + 3*(m->flex_vertadr[f] + vid[0]);
-  mjtNum* v2 = d->flexvert_xpos + 3*(m->flex_vertadr[f] + vid[1]);
+  const mjtNum* v1 = d->flexvert_xpos + 3*(m->flex_vertadr[f] + vid[0]);
+  const mjtNum* v2 = d->flexvert_xpos + 3*(m->flex_vertadr[f] + vid[1]);
 
   // construct capsule from vertices
   mjtNum dif[3] = {v1[0]-v2[0], v1[1]-v2[1], v1[2]-v2[2]};
@@ -1624,7 +1624,7 @@ int mjc_SubGeomElem(const mjModel* m, mjData* d, mjPreContact* con, int g, int s
 //   depend on the side the vertex is rounded to; vertices within eps of a plane are treated as on
 //   the plane, where eps is relative to the cell size and covers the rounding of flex_vert0 in
 //   [0, 1] in single precision; if v falls in a pruned/empty cell, returns the active cell that
-//   extrapolates v so mjc_ElemSharedNode reflects the nodes actually driving v
+//   extrapolates v so mjc_elemSharedNode reflects the nodes actually driving v
 void mjc_vertCellRange(const mjModel* m, int f, int v, int lo[3], int hi[3]) {
   int gv = m->flex_vertadr[f] + v;
   const mjtNum* coord = m->flex_vert0 + 3*gv;
@@ -1664,7 +1664,7 @@ int mjc_cellRangeShared(const int lo1[3], const int hi1[3], const int lo2[3], co
 //   grid node (neighboring cells share a face, edge or corner of nodes, for both trilinear and
 //   quadratic interpolation) and can only intersect if the grid inverts locally, which is resisted
 //   by elasticity; their vertices have no body for the shared-body filter
-int mjc_ElemSharedNode(const mjModel* m, int f, int e1, int e2) {
+int mjc_elemSharedNode(const mjModel* m, int f, int e1, int e2) {
   if (!m->flex_interp[f]) {
     return 0;
   }
@@ -1672,6 +1672,24 @@ int mjc_ElemSharedNode(const mjModel* m, int f, int e1, int e2) {
   int dim = m->flex_dim[f];
   const int* edata1 = m->flex_elem + m->flex_elemdataadr[f] + e1*(dim + 1);
   const int* edata2 = m->flex_elem + m->flex_elemdataadr[f] + e2*(dim + 1);
+
+  if (m->flex_interp[f] < 0) {
+    // shell cage mode: shared primary cage triangle node between vertices of e1 and e2
+    const int* vn = m->flex_vertnode + 4*m->flex_cagevertadr[f];
+    for (int i1 = 0; i1 <= dim; i1++) {
+      const int* n1 = vn + 4*edata1[i1];
+      for (int i2 = 0; i2 <= dim; i2++) {
+        const int* n2 = vn + 4*edata2[i2];
+        for (int a = 0; a < 3; a++) {
+          if (n1[a] == n2[0] || n1[a] == n2[1] || n1[a] == n2[2]) {
+            return 1;
+          }
+        }
+      }
+    }
+    return 0;
+  }
+
   int lo1[4][3], hi1[4][3], lo2[4][3], hi2[4][3];
   for (int i = 0; i <= dim; i++) {
     mjc_vertCellRange(m, f, edata1[i], lo1[i], hi1[i]);
