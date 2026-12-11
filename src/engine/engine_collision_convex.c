@@ -81,9 +81,9 @@ static inline int _libccd_wrapper(const mjModel* m, mjCCDObj* obj1, mjCCDObj* ob
       return 0;
     }
     con[0].dist = margin - ccd_depth;
-    mji_copy3(con[0].normal, ccd_dir.v);
-    mji_copy3(con[0].pos, ccd_pos.v);
-    mji_zero3(con[0].tangent);
+    mju_copy3(con[0].normal, ccd_dir.v);
+    mju_copy3(con[0].pos, ccd_pos.v);
+    mju_zero3(con[0].tangent);
     return 1;
   }
   return 0;
@@ -125,11 +125,10 @@ static int mjc_penetration(const mjModel* m, mjData* d, mjCCDObj* obj1, mjCCDObj
     int nwitness = status.nx;
     for (int i = 0; i < nwitness; i++) {
       con[i].dist = margin + status.dist[i];
-      mji_add3(con[i].pos, status.x1 + 3*i, status.x2 + 3*i);
+      mju_add3(con[i].pos, status.x1 + 3*i, status.x2 + 3*i);
       mju_scl3(con[i].pos, con[i].pos, 0.5);
-      mji_sub3(con[i].normal, status.x1 + 3*i, status.x2 + 3*i);
-      mju_normalize3(con[i].normal);
-      mji_zero3(con[i].tangent);
+      mju_copy3(con[i].normal, status.normal);
+      mju_zero3(con[i].tangent);
     }
     ncon = nwitness;
   }
@@ -157,29 +156,29 @@ void mjc_center(mjtNum res[3], const mjCCDObj *obj) {
   if (obj->geom_type == mjGEOM_HFIELD) {
     mjtNum lcen[3] = {0, 0, 0};
     for (int i=0; i < 6; i++) {
-      mji_addTo3(lcen, obj->data.hfield.prism + 3*i);
+      mju_addTo3(lcen, obj->data.hfield.prism + 3*i);
     }
     mju_scl3(lcen, lcen, 1.0/6.0);
     mji_mulMatVec3(res, obj->mat, lcen);
-    mji_addTo3(res, obj->pos);
+    mju_addTo3(res, obj->pos);
     return;
   }
 
   // return geom or site position
   if (g >= 0 || s >= 0) {
-    mji_copy3(res, obj->pos);
+    mju_copy3(res, obj->pos);
     return;
   }
 
   // return flex element position
   if (e >= 0) {
-    mji_copy3(res, obj->data.flex.aabb);
+    mju_copy3(res, obj->data.flex.aabb);
     return;
   }
 
   // return flex vertex position
   if (f >= 0) {
-    mji_copy3(res, obj->data.flex.vert_xpos + 3*v);
+    mju_copy3(res, obj->data.flex.vert_xpos + 3*v);
     return;
   }
 }
@@ -210,7 +209,7 @@ static inline void localToGlobal(mjtNum res[3], const mjtNum mat[9], const mjtNu
 
 // point support function
 void mjc_pointSupport(mjtNum res[3], mjCCDObj* obj, const mjtNum dir[3]) {
-  mji_copy3(res, obj->pos);
+  mju_copy3(res, obj->pos);
 }
 
 
@@ -364,6 +363,35 @@ static inline mjtNum dot3f(const mjtNum a[3], const float b[3]) {
 }
 
 
+// a mesh support vertex interior to a polygon merged from nearly coplanar faces (mapped to a single
+// polygon but not on its outline) is not part of the polygonal geometry: replace it with the polygon
+// outline vertex furthest along local_dir, which is the exact support with the polygon flat
+static int meshOutlineSupport(const mjCCDObj* obj, const mjtNum local_dir[3], int vertid) {
+  if (!obj->data.mesh.mesh_polynum || obj->data.mesh.mpolymapnum[vertid] != 1) {
+    return vertid;
+  }
+  int poly = obj->data.mesh.polymap[obj->data.mesh.mpolymapadr[vertid]];
+  const int* outline = obj->data.mesh.polyvert + obj->data.mesh.polyvertadr[poly];
+  int noutline = obj->data.mesh.polyvertnum[poly];
+  const float* verts = obj->data.mesh.vert;
+
+  int best = vertid;
+  mjtNum max = -FLT_MAX;
+  for (int i=0; i < noutline; i++) {
+    // vertex on the outline: not interior
+    if (outline[i] == vertid) {
+      return vertid;
+    }
+    mjtNum vdot = dot3f(local_dir, verts + 3*outline[i]);
+    if (vdot > max) {
+      max = vdot;
+      best = outline[i];
+    }
+  }
+  return best;
+}
+
+
 // mesh support function via exhaustive search
 static void mjc_meshSupport(mjtNum res[3], mjCCDObj* obj, const mjtNum dir[3]) {
   const mjtNum* mat = obj->mat;
@@ -395,7 +423,7 @@ static void mjc_meshSupport(mjtNum res[3], mjCCDObj* obj, const mjtNum dir[3]) {
   }
 
   // record vertex index of maximum
-  obj->vertindex = imax;
+  obj->vertindex = imax = meshOutlineSupport(obj, local_dir, imax);
 
   local_dir[0] = (mjtNum)verts[3*imax + 0];
   local_dir[1] = (mjtNum)verts[3*imax + 1];
@@ -422,9 +450,9 @@ static void mjc_hillclimbSupport(mjtNum res[3], mjCCDObj* obj, const mjtNum dir[
   mulMatTVec3(local_dir, mat, dir);
 
   // map continuous direction to discrete 3x3x3 grid (-1, 0, 1) indices
-  int cx = (local_dir[0] > 0.4) - (local_dir[0] < -0.4) + 1;
-  int cy = (local_dir[1] > 0.4) - (local_dir[1] < -0.4) + 1;
-  int cz = (local_dir[2] > 0.4) - (local_dir[2] < -0.4) + 1;
+  int cx = (local_dir[0] > (mjtNum)0.4) - (local_dir[0] < -(mjtNum)0.4) + 1;
+  int cy = (local_dir[1] > (mjtNum)0.4) - (local_dir[1] < -(mjtNum)0.4) + 1;
+  int cz = (local_dir[2] > (mjtNum)0.4) - (local_dir[2] < -(mjtNum)0.4) + 1;
   int grid_idx = obj->data.mesh.extrema[cx*9 + cy*3 + cz];
 
   // warm start: pick the better of cached vertex vs grid seed; cold start: grid seed
@@ -476,7 +504,7 @@ static void mjc_hillclimbSupport(mjtNum res[3], mjCCDObj* obj, const mjtNum dir[
   obj->meshindex = imax;
 
   // get resulting support vertex
-  obj->vertindex = imax = vert_globalid[imax];
+  obj->vertindex = imax = meshOutlineSupport(obj, local_dir, vert_globalid[imax]);
   local_dir[0] = (mjtNum)verts[3*imax + 0];
   local_dir[1] = (mjtNum)verts[3*imax + 1];
   local_dir[2] = (mjtNum)verts[3*imax + 2];
@@ -517,8 +545,8 @@ static void mjc_initHFieldPrism(mjCCDObj* obj, int prism_id) {
   int nc = obj->data.hfield.hfield_ncol - 1;
   int r, c, tri;
   mjc_hfieldPrismCoords(prism_id, nc, &r, &c, &tri);
-  mjtNum dx = (2.0 * obj->size[0]) / nc;
-  mjtNum dy = (2.0 * obj->size[1]) / nr;
+  mjtNum dx = (2 * obj->size[0]) / nc;
+  mjtNum dy = (2 * obj->size[1]) / nr;
   const float* hdata = obj->data.hfield.hfield_data;
 
   // Counter-clockwise top triangle vertices in grid (col, row) coordinates
@@ -540,7 +568,7 @@ static void mjc_initHFieldPrism(mjCCDObj* obj, int prism_id) {
 
 
 // flex support function
-static void mjc_flexSupport(mjtNum res[3], mjCCDObj* obj, const mjtNum dir[3]) {
+static void mjc_flexSupport(mjtNum* restrict res, mjCCDObj* obj, const mjtNum* restrict dir) {
   int f = obj->flex;
   int dim = obj->data.flex.dim[f];
 
@@ -550,7 +578,7 @@ static void mjc_flexSupport(mjtNum res[3], mjCCDObj* obj, const mjtNum dir[3]) {
     const mjtNum* vert = obj->data.flex.vert_xpos;
 
     // find element vertex with largest projection along dir
-    mji_copy3(res, vert+3*edata[0]);
+    mju_copy3(res, vert+3*edata[0]);
     mjtNum best = mju_dot3(res, dir);
     for (int i=1; i <= dim; i++) {
       mjtNum dot = mju_dot3(vert+3*edata[i], dir);
@@ -558,19 +586,19 @@ static void mjc_flexSupport(mjtNum res[3], mjCCDObj* obj, const mjtNum dir[3]) {
       // better vertex found: assign
       if (dot > best) {
         best = dot;
-        mji_copy3(res, vert+3*edata[i]);
+        mju_copy3(res, vert+3*edata[i]);
       }
     }
 
     // add radius and margin/2
-    mji_addToScl3(res, dir, obj->data.flex.xradius[f] + 0.5*obj->margin);
+    mji_addToScl3(res, dir, obj->data.flex.xradius[f] + obj->margin/2);
     return;
   }
 
   // flex vertex
   else {
     const mjtNum* vert = obj->data.flex.vert_xpos + 3*obj->vert;
-    mji_addScl3(res, vert, dir, obj->data.flex.xradius[f] + 0.5*obj->margin);
+    mju_addScl3(res, vert, dir, obj->data.flex.xradius[f] + obj->margin/2);
     return;
   }
 }
@@ -592,7 +620,7 @@ void mjccd_support(const void* _obj, const ccd_vec3_t* _dir, ccd_vec3_t* vec) {
       const mjtNum* vert = obj->data.flex.vert_xpos;
 
       // find element vertex with largest projection along dir
-      mji_copy3(res, vert+3*edata[0]);
+      mju_copy3(res, vert+3*edata[0]);
       mjtNum best = mju_dot3(res, dir);
       for (int i=1; i <= dim; i++) {
         mjtNum dot = mju_dot3(vert+3*edata[i], dir);
@@ -600,19 +628,19 @@ void mjccd_support(const void* _obj, const ccd_vec3_t* _dir, ccd_vec3_t* vec) {
         // better vertex found: assign
         if (dot > best) {
           best = dot;
-          mji_copy3(res, vert+3*edata[i]);
+          mju_copy3(res, vert+3*edata[i]);
         }
       }
 
       // add radius and margin/2
-      mji_addToScl3(res, dir, obj->data.flex.xradius[f] + 0.5*obj->margin);
+      mju_addToScl3(res, dir, obj->data.flex.xradius[f] + obj->margin/2);
       return;
     }
 
     // flex vertex
     else {
       const mjtNum* vert = obj->data.flex.vert_xpos + 3*obj->vert;
-      mji_addScl3(res, vert, dir, obj->data.flex.xradius[f] + 0.5*obj->margin);
+      mju_addScl3(res, vert, dir, obj->data.flex.xradius[f] + obj->margin/2);
       return;
     }
   }
@@ -630,12 +658,12 @@ void mjccd_support(const void* _obj, const ccd_vec3_t* _dir, ccd_vec3_t* vec) {
   // compute result according to geom type
   switch ((mjtGeom) obj->geom_type) {
   case mjGEOM_SPHERE:
-    mji_scl3(res, local_dir, size[0]);
+    mju_scl3(res, local_dir, size[0]);
     break;
 
   case mjGEOM_CAPSULE:
     // start with sphere
-    mji_scl3(res, local_dir, size[0]);
+    mju_scl3(res, local_dir, size[0]);
 
     // add cylinder contribution
     res[2] += mju_sign(local_dir[2]) * size[1];
@@ -686,9 +714,7 @@ void mjccd_support(const void* _obj, const ccd_vec3_t* _dir, ccd_vec3_t* vec) {
       // search all vertices, find best
       for (int i=0; i < obj->data.mesh.nvert; i++) {
         // vdot = dot(vertex, dir)
-        vdot = local_dir[0] * (mjtNum)vertdata[3*i] +
-               local_dir[1] * (mjtNum)vertdata[3*i+1] +
-               local_dir[2] * (mjtNum)vertdata[3*i+2];
+        vdot = dot3f(local_dir, vertdata + 3*i);
 
         // update best
         if (vdot > tmp) {
@@ -711,9 +737,7 @@ void mjccd_support(const void* _obj, const ccd_vec3_t* _dir, ccd_vec3_t* vec) {
 
       // init with first vertex in convex hull or warmstart
       ibest = obj->meshindex < 0 ? 0 : obj->meshindex;
-      tmp = local_dir[0] * (mjtNum)vertdata[3*vert_globalid[ibest]+0] +
-            local_dir[1] * (mjtNum)vertdata[3*vert_globalid[ibest]+1] +
-            local_dir[2] * (mjtNum)vertdata[3*vert_globalid[ibest]+2];
+      tmp = dot3f(local_dir, vertdata + 3*vert_globalid[ibest]);
 
       // hill-climb until no change
       change = 1;
@@ -723,9 +747,7 @@ void mjccd_support(const void* _obj, const ccd_vec3_t* _dir, ccd_vec3_t* vec) {
         int i = vert_edgeadr[ibest];
         while ((locid=edge_localid[i]) >= 0) {
           // vdot = dot(vertex, local_dir)
-          vdot = local_dir[0] * (mjtNum)vertdata[3*vert_globalid[locid]] +
-                 local_dir[1] * (mjtNum)vertdata[3*vert_globalid[locid]+1] +
-                 local_dir[2] * (mjtNum)vertdata[3*vert_globalid[locid]+2];
+          vdot = dot3f(local_dir, vertdata + 3*vert_globalid[locid]);
 
           // update best
           if (vdot > tmp) {
@@ -752,8 +774,9 @@ void mjccd_support(const void* _obj, const ccd_vec3_t* _dir, ccd_vec3_t* vec) {
       mju_zero3(res);
     }
 
-    // copy best vertex
+    // copy best vertex (on a polygon outline)
     else {
+      ibest = meshOutlineSupport(obj, local_dir, ibest);
       for (int i=0; i < 3; i++) {
         res[i] = (mjtNum)vertdata[3*ibest + i];
       }
@@ -762,7 +785,7 @@ void mjccd_support(const void* _obj, const ccd_vec3_t* _dir, ccd_vec3_t* vec) {
 
   case mjGEOM_HFIELD:
     mjc_prismSupport(res, obj, dir);
-    mji_addToScl3(res, dir, 0.5*obj->margin);
+    mju_addToScl3(res, dir, obj->margin/2);
     return;
 
   default:
@@ -778,7 +801,7 @@ void mjccd_support(const void* _obj, const ccd_vec3_t* _dir, ccd_vec3_t* vec) {
   mju_mulMatVec3(res, obj->mat, res);
 
   // add geom position
-  mji_addTo3(res, obj->pos);
+  mju_addTo3(res, obj->pos);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -838,7 +861,6 @@ static void mjc_initCCDObjSupport(mjCCDObj* obj, const mjModel* m, int dataid) {
     obj->support = mjc_boxSupport;
     break;
   case mjGEOM_HFIELD:
-    obj->center = mjc_center;
     obj->support = mjc_prismSupport;
     obj->data.hfield.prism_id = -1;
     if (dataid >= 0) {
@@ -855,10 +877,10 @@ static void mjc_initCCDObjSupport(mjCCDObj* obj, const mjModel* m, int dataid) {
 }
 
 
-// initialize a CCD object
-void mjc_initCCDObj(mjCCDObj* obj, const mjModel* m, const mjData* d, int g, mjtNum margin) {
-  obj->geom = g;
-  obj->site = -1;
+// initialize common default fields on a CCD object
+static inline void initCCDObjBase(mjCCDObj* obj, int geom, int site, mjtNum margin) {
+  obj->geom = geom;
+  obj->site = site;
   obj->margin = margin;
   obj->center = mjc_center;
   obj->vertindex = -1;
@@ -869,6 +891,12 @@ void mjc_initCCDObj(mjCCDObj* obj, const mjModel* m, const mjData* d, int g, mjt
   obj->vert = -1;
   mju_zero4(obj->rotate);
   obj->rotate[0] = 1;
+}
+
+
+// initialize a CCD object
+void mjc_initCCDObj(mjCCDObj* obj, const mjModel* m, const mjData* d, int g, mjtNum margin) {
+  initCCDObjBase(obj, g, -1, margin);
   if (g >= 0) {
     mju_copy(obj->size, m->geom_size+3*g, 3);
     if (d) {
@@ -894,21 +922,10 @@ void mjc_initCCDObj(mjCCDObj* obj, const mjModel* m, const mjData* d, int g, mjt
 
 // initialize a CCD object from a site
 void mjc_initCCDObjSite(mjCCDObj* obj, const mjModel* m, const mjData* d, int s, mjtNum margin) {
-  obj->geom = -1;
-  obj->site = s;
-  obj->margin = margin;
-  obj->center = mjc_center;
-  obj->vertindex = -1;
-  obj->meshindex = -1;
-  obj->nsupp = 0;
-  obj->flex = -1;
-  obj->elem = -1;
-  obj->vert = -1;
-  mju_zero4(obj->rotate);
-  obj->rotate[0] = 1;
+  initCCDObjBase(obj, -1, s, margin);
   if (s >= 0 && s < m->nsite) {
     int dataid = m->site_dataid[s];
-    mji_copy3(obj->size, m->site_size+3*s);
+    mju_copy3(obj->size, m->site_size+3*s);
     obj->size[3] = 0;
     obj->geom_type = m->site_type[s];
     if (obj->geom_type == mjGEOM_MESH && dataid >= 0) {
@@ -916,10 +933,10 @@ void mjc_initCCDObjSite(mjCCDObj* obj, const mjModel* m, const mjData* d, int s,
       mji_mulQuat(xquat, d->site_xquat+4*s, m->mesh_quat+4*dataid);
       mji_quat2Mat(obj->mat, xquat);
       mji_mulMatVec3(obj->pos, d->site_xmat+9*s, m->mesh_pos+3*dataid);
-      mji_addTo3(obj->pos, d->site_xpos+3*s);
+      mju_addTo3(obj->pos, d->site_xpos+3*s);
     } else {
-      mji_copy3(obj->pos, d->site_xpos+3*s);
-      mji_copy9(obj->mat, d->site_xmat+9*s);
+      mju_copy3(obj->pos, d->site_xpos+3*s);
+      mju_copy9(obj->mat, d->site_xmat+9*s);
     }
     mjc_initCCDObjSupport(obj, m, dataid);
   }
@@ -961,17 +978,17 @@ static void rotateFrame(const mjtNum origin[3], const mjtNum rot[9],
 
   // rotate frame: xmat = rot*xmat
   mji_mulMatMat3(mat, rot, xmat);
-  mji_copy9(xmat, mat);
+  mju_copy9(xmat, mat);
 
   // vector to rotation origin: rel = origin - xpos
-  mji_sub3(rel, origin, xpos);
+  mju_sub3(rel, origin, xpos);
 
   // displacement of origin due to rotation: vec = rot*rel - rel
   mji_mulMatVec3(vec, rot, rel);
-  mji_subFrom3(vec, rel);
+  mju_subFrom3(vec, rel);
 
   // correct xpos by subtracting displacement: xpos = xpos - vec
-  mji_subFrom3(xpos, vec);
+  mju_subFrom3(xpos, vec);
 }
 
 
@@ -1050,14 +1067,14 @@ int mjc_SubConvex(const mjModel* m, mjData* d, mjPreContact* con, int g1, int su
   }
 
   // look for additional contacts
-  if (ncon == 1 && !mjDISABLED(mjDSBL_MULTICCD) && !isellipsoid1 && !isellipsoid2) {
+  if (ncon == 1 && !mjDISABLED(mjDSBL_MULTICCD)) {
     // multiCCD parameters
     const mjtNum relative_tolerance = 1e-3;
     const mjtNum perturbation_angle = 1e-3;
 
     // complete frame of initial contact
     mjtNum frame[9];
-    mji_copy3(frame, con[0].normal);
+    mju_copy3(frame, con[0].normal);
     mju_zero(frame+3, 6);
     mju_makeFrame(frame);
 
@@ -1076,7 +1093,7 @@ int mjc_SubConvex(const mjModel* m, mjData* d, mjPreContact* con, int g1, int su
 
         // make rotation matrix rot
         mjtNum quat[4], rot[9];
-        mji_axisAngle2Quat(quat, axis, angle);
+        mju_axisAngle2Quat(quat, axis, angle);
         mji_quat2Mat(rot, quat);
 
         // rotate g1 around initial contact point
@@ -1084,7 +1101,7 @@ int mjc_SubConvex(const mjModel* m, mjData* d, mjPreContact* con, int g1, int su
 
         // inversely rotate g2 around initial contact point
         mjtNum invrot[9];
-        mji_transpose3(invrot, rot);
+        mju_transpose(invrot, rot, 3, 3);
         rotateFrame(con[0].pos, invrot, obj2.mat, obj2.pos);
 
         // search for new contact
@@ -1102,10 +1119,10 @@ int mjc_SubConvex(const mjModel* m, mjData* d, mjPreContact* con, int g1, int su
         }
 
         // reset positions and orientations of g1 and g2
-        mji_copy3(obj1.pos, d->geom_xpos+3*g1);
-        mji_copy9(obj1.mat, d->geom_xmat+9*g1);
-        mji_copy3(obj2.pos, d->geom_xpos+3*g2);
-        mji_copy9(obj2.mat, d->geom_xmat+9*g2);
+        mju_copy3(obj1.pos, d->geom_xpos+3*g1);
+        mju_copy9(obj1.mat, d->geom_xmat+9*g1);
+        mju_copy3(obj2.pos, d->geom_xpos+3*g2);
+        mju_copy9(obj2.mat, d->geom_xmat+9*g2);
       }
     }
   }
@@ -1132,7 +1149,7 @@ static inline mjtNum area4f(const float* hull, const int* idx, int a, int b, int
   sub3f(ca, hull + 3*idx[a], hull + 3*idx[c]);
   sub3f(db, hull + 3*idx[b], hull + 3*idx[d]);
   mji_cross(cross, ca, db);
-  return 0.5 * mju_norm3(cross);
+  return mju_norm3(cross)/2;
 }
 
 
@@ -1191,7 +1208,7 @@ int mjc_PlaneConvex(const mjModel* m, mjData* d, mjPreContact* con, int g1, int 
   obj.support(v, &obj, dir);
 
   // compute normal distance, return if too far
-  mji_sub3(diff, v, pos1);
+  mju_sub3(diff, v, pos1);
   mjtNum dist = mju_dot3(normal, diff);
   if (dist > margin) {
     return 0;
@@ -1199,10 +1216,10 @@ int mjc_PlaneConvex(const mjModel* m, mjData* d, mjPreContact* con, int g1, int 
 
   // always include the support point (deepest contact) as the first contact
   con[0].dist = dist;
-  mji_copy3(con[0].pos, v);
-  mji_addToScl3(con[0].pos, normal, -0.5*dist);
-  mji_copy3(con[0].normal, normal);
-  mji_zero3(con[0].tangent);
+  mju_copy3(con[0].pos, v);
+  mju_addToScl3(con[0].pos, normal, -dist/2);
+  mju_copy3(con[0].normal, normal);
+  mju_zero3(con[0].tangent);
 
   // geom without mesh data (e.g. ellipsoid): return single contact only
   if (m->geom_dataid[g2] == -1 || !obj.data.mesh.mesh_polynum || obj.vertindex < 0) {
@@ -1265,19 +1282,19 @@ int mjc_PlaneConvex(const mjModel* m, mjData* d, mjPreContact* con, int g1, int 
     mjtNum pnt[3];
     localToGlobal(pnt, mat2, local_vert, pos2);
 
-    mji_sub3(diff, pnt, pos1);
+    mju_sub3(diff, pnt, pos1);
     mjtNum vdist = mju_dot3(normal, diff);
 
     // skip vertex if above margin or above mesh center
-    mji_sub3(diff, pnt, pos2);
+    mju_sub3(diff, pnt, pos2);
     if (vdist > margin || mju_dot3(normal, diff) > 0) {
       continue;
     }
     con[ncon].dist = vdist;
-    mji_copy3(con[ncon].pos, pnt);
-    mji_addToScl3(con[ncon].pos, normal, -0.5*vdist);
-    mji_copy3(con[ncon].normal, normal);
-    mji_zero3(con[ncon].tangent);
+    mju_copy3(con[ncon].pos, pnt);
+    mju_addToScl3(con[ncon].pos, normal, -vdist/2);
+    mju_copy3(con[ncon].normal, normal);
+    mju_zero3(con[ncon].tangent);
     ncon++;
   }
 
@@ -1360,7 +1377,7 @@ static int mjc_ellipsoidInside(mjtNum nrm[3], const mjtNum pos[3], const mjtNum 
 
     // new point on ellipsoid
     mjtNum pnt[3];
-    mji_addScl3(pnt, pos, nrm, x);
+    mju_addScl3(pnt, pos, nrm, x);
 
     // normal at new point
     mjtNum newnrm[3] = {pnt[0]*S2inv[0], pnt[1]*S2inv[1], pnt[2]*S2inv[2]};
@@ -1368,7 +1385,7 @@ static int mjc_ellipsoidInside(mjtNum nrm[3], const mjtNum pos[3], const mjtNum 
 
     // save change and assign
     mjtNum change = mju_dist3(nrm, newnrm);
-    mji_copy3(nrm, newnrm);
+    mju_copy3(nrm, newnrm);
 
     // terminate if converged
     if (change < tolerance) {
@@ -1478,7 +1495,7 @@ void mjc_fixNormal(const mjModel* m, const mjData* d, mjPreContact* con, int g1,
       // process according to type
       switch (type[i]) {
       case mjGEOM_SPHERE:
-        mji_copy3(nrm, pos1);
+        mju_copy3(nrm, pos1);
         processed[i] = 1;
         break;
 
@@ -1525,7 +1542,7 @@ void mjc_fixNormal(const mjModel* m, const mjData* d, mjPreContact* con, int g1,
 
       case mjGEOM_CYLINDER:
         // skip if within 5% length of flat wall
-        if (mju_abs(pos1[2]) > 0.95*size[1]) {
+        if (mju_abs(pos1[2]) > (mjtNum)0.95*size[1]) {
           break;
         }
 
@@ -1534,7 +1551,7 @@ void mjc_fixNormal(const mjModel* m, const mjData* d, mjPreContact* con, int g1,
         dst2 = mju_abs(size[0]-mju_norm(pos1, 2));
 
         // require 4x closer to round than flat wall
-        if (dst1 < 0.25*dst2) {
+        if (dst1 < dst2/4) {
           break;
         }
 
@@ -1560,18 +1577,18 @@ void mjc_fixNormal(const mjModel* m, const mjData* d, mjPreContact* con, int g1,
 
   // both processed: average
   if (processed[0] && processed[1]) {
-    mji_sub3(con->normal, normal[0], normal[1]);
+    mju_sub3(con->normal, normal[0], normal[1]);
     mju_normalize3(con->normal);
   }
 
   // first processed: copy
   else if (processed[0]) {
-    mji_copy3(con->normal, normal[0]);
+    mju_copy3(con->normal, normal[0]);
   }
 
   // second processed: copy reverse
   else if (processed[1]) {
-    mji_scl3(con->normal, normal[1], -1);
+    mju_scl3(con->normal, normal[1], -1);
   }
 }
 
@@ -1685,7 +1702,7 @@ mjtNum mjc_hausdorff(mjCCDObj* obj1, mjCCDObj* obj2, int nitermax,
       mjtNum v1[3], v2[3], vert[3];
       obj1->support(v1, obj1, x_k[s]);
       obj2->support(v2, obj2, x_k[s]);
-      mji_sub3(vert, v1, v2);
+      mju_sub3(vert, v1, v2);
       mjtNum val = mju_dot3(vert, x_k[s]);
 
       // compute tangent gradient on S^2: grad = vert - (val * x_k[s])
@@ -1703,16 +1720,16 @@ mjtNum mjc_hausdorff(mjCCDObj* obj1, mjCCDObj* obj2, int nitermax,
           active[s] = 0;
           continue;
         }
-        mju_scl3(best_grad[s], grad, 1.0 / grad_norm);
+        mju_scl3(best_grad[s], grad, 1 / grad_norm);
       } else {
         // overshot a normal-cone ridge/peak: halve step and average subgradients
-        step[s] *= 0.5;
+        step[s] /= 2;
         if (step[s] < tolerance) {
           active[s] = 0;
           continue;
         }
         if (grad_norm > mjMINVAL) {
-          mju_addToScl3(best_grad[s], grad, 1.0 / grad_norm);
+          mju_addToScl3(best_grad[s], grad, 1 / grad_norm);
         }
         mjtNum proj = mju_dot3(best_grad[s], best_x[s]);
         mju_addToScl3(best_grad[s], best_x[s], -proj);
@@ -1721,7 +1738,7 @@ mjtNum mjc_hausdorff(mjCCDObj* obj1, mjCCDObj* obj2, int nitermax,
           active[s] = 0;
           continue;
         }
-        mju_scl3(best_grad[s], best_grad[s], 1.0 / avg_norm);
+        mju_scl3(best_grad[s], best_grad[s], 1 / avg_norm);
       }
 
       // step from best_x[s] in the unit tangent direction and normalize

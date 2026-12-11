@@ -47,20 +47,12 @@ static mjtNum boxProjection(mjtNum point[3], const mjtNum box[6]) {
 
   // in-place projection inside the box if outside
   // clamp: far from the box the subtraction cancels, error ~ulp(|r|) can exceed eps in float
-  if ( q[0] >= 0 ) {
-    dist_sqr += q[0] * q[0];
-    point[0] -= r[0] > 0 ? (q[0]+eps) : -(q[0]+eps);
-    point[0] = mju_clip(point[0], box[0] - box[3], box[0] + box[3]);
-  }
-  if ( q[1] >= 0 ) {
-    dist_sqr += q[1] * q[1];
-    point[1] -= r[1] > 0 ? (q[1]+eps) : -(q[1]+eps);
-    point[1] = mju_clip(point[1], box[1] - box[4], box[1] + box[4]);
-  }
-  if ( q[2] >= 0 ) {
-    dist_sqr += q[2] * q[2];
-    point[2] -= r[2] > 0 ? (q[2]+eps) : -(q[2]+eps);
-    point[2] = mju_clip(point[2], box[2] - box[5], box[2] + box[5]);
+  for (int i=0; i < 3; i++) {
+    if (q[i] >= 0) {
+      dist_sqr += q[i] * q[i];
+      point[i] -= r[i] > 0 ? (q[i]+eps) : -(q[i]+eps);
+      point[i] = mju_clip(point[i], box[i] - box[i+3], box[i] + box[i+3]);
+    }
   }
 
   return mju_sqrt(dist_sqr);
@@ -99,7 +91,7 @@ static int findOct(mjtNum w[8], mjtNum dw[8][3], const mjtNum* oct_aabb,
     if (p[0] + eps < vmin[0] || p[0] - eps > vmax[0] ||
         p[1] + eps < vmin[1] || p[1] - eps > vmax[1] ||
         p[2] + eps < vmin[2] || p[2] - eps > vmax[2]) {
-      continue;
+      break;
     }
 
     mjtNum coord[3] = {(p[0] - vmin[0]) / (vmax[0] - vmin[0]),
@@ -111,9 +103,9 @@ static int findOct(mjtNum w[8], mjtNum dw[8][3], const mjtNum* oct_aabb,
         oct_child[8*node+2] == -1 && oct_child[8*node+3] == -1 &&
         oct_child[8*node+4] == -1 && oct_child[8*node+5] == -1 &&
         oct_child[8*node+6] == -1 && oct_child[8*node+7] == -1) {
-      mjtNum inv_cell[3] = {1.0 / (vmax[0] - vmin[0]),
-                            1.0 / (vmax[1] - vmin[1]),
-                            1.0 / (vmax[2] - vmin[2])};
+      mjtNum inv_cell[3] = {1 / (vmax[0] - vmin[0]),
+                            1 / (vmax[1] - vmin[1]),
+                            1 / (vmax[2] - vmin[2])};
       for (int j = 0; j < 8; j++) {
         if (w) {
           w[j] = (j & 1 ? coord[0] : 1 - coord[0]) *
@@ -136,9 +128,9 @@ static int findOct(mjtNum w[8], mjtNum dw[8][3], const mjtNum* oct_aabb,
     }
 
     // compute which of 8 children to visit next
-    int x = coord[0] < .5 ? 0 : 1;
-    int y = coord[1] < .5 ? 0 : 1;
-    int z = coord[2] < .5 ? 0 : 1;
+    int x = coord[0] < 0.5f ? 0 : 1;
+    int y = coord[1] < 0.5f ? 0 : 1;
+    int z = coord[2] < 0.5f ? 0 : 1;
     stack = oct_child[8 * node + 4*z + 2*y + x];
   }
 
@@ -150,20 +142,23 @@ static int findOct(mjtNum w[8], mjtNum dw[8][3], const mjtNum* oct_aabb,
 // sdf
 static mjtNum oct_distance(const mjModel* m, const mjtNum p[3], int meshid) {
   int octadr = m->mesh_octadr[meshid];
-  const int* oct_child = m->oct_child + 8*octadr;
-  const mjtNum* oct_aabb = m->oct_aabb + 6*octadr;
-  const mjtNum* oct_coeff = m->oct_coeff + 8*octadr;
-
-  if (octadr == -1) {
+  if (octadr < 0) {
     mjERROR("Octree not found in mesh %d", meshid);
     return 0;
   }
+
+  const int* oct_child = m->oct_child + 8*octadr;
+  const mjtNum* oct_aabb = m->oct_aabb + 6*octadr;
+  const mjtNum* oct_coeff = m->oct_coeff + 8*octadr;
 
   mjtNum w[8];
   mjtNum sdf = 0;
   mjtNum point[3] = {p[0], p[1], p[2]};
   mjtNum boxDist = boxProjection(point, oct_aabb);
   int node = findOct(w, NULL, oct_aabb, oct_child, point);
+  if (node < 0) {
+    return 0;
+  }
   for (int i = 0; i < 8; ++i) {
     sdf += w[i] * oct_coeff[8*node+i];
   }
@@ -177,18 +172,22 @@ static void oct_gradient(const mjModel* m, mjtNum grad[3], const mjtNum point[3]
   mjtNum p[3] = {point[0], point[1], point[2]};
 
   int octadr = m->mesh_octadr[meshid];
+  if (octadr < 0) {
+    mjERROR("Octree not found in mesh %d", meshid);
+    return;
+  }
+
   const int* oct_child = m->oct_child + 8*octadr;
   const mjtNum* oct_aabb = m->oct_aabb + 6*octadr;
   const mjtNum* oct_coeff = m->oct_coeff + 8*octadr;
-
-  if (octadr == -1) {
-    mjERROR("Octree not found in mesh %d", meshid);
-  }
 
   // analytic in the interior
   if (boxProjection(p, oct_aabb) <= 0) {
     mjtNum dw[8][3];
     int node = findOct(NULL, dw, oct_aabb, oct_child, p);
+    if (node < 0) {
+      return;
+    }
     for (int i = 0; i < 8; ++i) {
       grad[0] += dw[i][0] * oct_coeff[8*node+i];
       grad[1] += dw[i][1] * oct_coeff[8*node+i];
@@ -280,7 +279,7 @@ static mjtNum geomDistance(const mjModel* m, const mjData* d, const mjpPlugin* p
     if (k1 < mjMINVAL) {
       return -mju_min(size[0], mju_min(size[1], size[2]));
     }
-    return k0 * (k0 - 1.0) / k1;
+    return k0 * (k0 - 1) / k1;
 
   case mjGEOM_CYLINDER:
     a[0] = mju_sqrt(x[0]*x[0]+x[1]*x[1]) - size[0];
@@ -326,10 +325,10 @@ static void geomGradient(mjtNum gradient[3], const mjModel* m, const mjData* d,
 
   case mjGEOM_SPHERE:
     mju_copy3(gradient, x);
-    c = mju_max(mju_norm3(x), 1. / mjMAXVAL);
-    gradient[0] *= 1. / c;
-    gradient[1] *= 1. / c;
-    gradient[2] *= 1. / c;
+    c = mju_max(mju_norm3(x), 1 / mjMAXVAL);
+    gradient[0] *= 1 / c;
+    gradient[1] *= 1 / c;
+    gradient[2] *= 1 / c;
     break;
 
   case mjGEOM_BOX:
@@ -365,7 +364,7 @@ static void geomGradient(mjtNum gradient[3], const mjModel* m, const mjData* d,
     a[0] = x[0];
     a[1] = x[1];
     a[2] = x[2] - mju_clip(x[2], -size[1], size[1]);
-    c = mju_max(mju_norm3(a), 1. / mjMAXVAL);
+    c = mju_max(mju_norm3(a), 1 / mjMAXVAL);
     gradient[0] = a[0] / c;
     gradient[1] = a[1] / c;
     gradient[2] = a[2] / c;
@@ -384,14 +383,14 @@ static void geomGradient(mjtNum gradient[3], const mjModel* m, const mjData* d,
       mju_zero3(gradient);
       break;
     }
-    mjtNum invK0 = 1. / k0;
-    mjtNum invK1 = 1. / k1;
+    mjtNum invK0 = 1 / k0;
+    mjtNum invK1 = 1 / k1;
     mjtNum gk0[3] = {b[0]*invK0, b[1]*invK0, b[2]*invK0};
     mjtNum gk1[3] = {b[0]*invK1/(size[0]*size[0]),
                      b[1]*invK1/(size[1]*size[1]),
                      b[2]*invK1/(size[2]*size[2])};
-    mjtNum df_dk0 = (2.*k0 - 1.) * invK1;
-    mjtNum df_dk1 = k0*(k0 - 1.) * invK1 * invK1;
+    mjtNum df_dk0 = (2*k0 - 1) * invK1;
+    mjtNum df_dk1 = k0*(k0 - 1) * invK1 * invK1;
     gradient[0] = gk0[0]*df_dk0 - gk1[0]*df_dk1;
     gradient[1] = gk0[1]*df_dk0 - gk1[1]*df_dk1;
     gradient[2] = gk0[2]*df_dk0 - gk1[2]*df_dk1;
@@ -407,9 +406,9 @@ static void geomGradient(mjtNum gradient[3], const mjModel* m, const mjData* d,
     e = mju_abs(x[2]);
     a[0] = c - size[0];
     a[1] = e - size[1];
-    mjtNum grada[3] = {x[0] / mju_max(c, 1. / mjMAXVAL),
-                       x[1] / mju_max(c, 1. / mjMAXVAL),
-                       x[2] / mju_max(e, 1. / mjMAXVAL)};
+    mjtNum grada[3] = {x[0] / mju_max(c, 1 / mjMAXVAL),
+                       x[1] / mju_max(c, 1 / mjMAXVAL),
+                       x[2] / mju_max(e, 1 / mjMAXVAL)};
     int j = a[0] > a[1] ? 0 : 1;
     if (a[j] < 0) {
       gradient[0] = j == 0 ? grada[0] : 0;
@@ -418,7 +417,7 @@ static void geomGradient(mjtNum gradient[3], const mjModel* m, const mjData* d,
     } else {
       b[0] = mju_max(a[0], 0);
       b[1] = mju_max(a[1], 0);
-      mjtNum bnorm = mju_max(mju_norm(b, 2), 1./mjMAXVAL);
+      mjtNum bnorm = mju_max(mju_norm(b, 2), 1/mjMAXVAL);
       gradient[0] = grada[0] * b[0] / bnorm;
       gradient[1] = grada[1] * b[0] / bnorm;
       gradient[2] = grada[2] * b[1] / bnorm;
@@ -607,7 +606,7 @@ static int addPreContact(mjtNum* points, mjPreContact* con, const mjtNum x[3],
   // construct contact
   con->dist = dist;
   mju_rotVecQuat(con->normal, norm, quat2);
-  mjtNum scl = flipNormal ? -0.5 * dist : 0.5 * dist;
+  mjtNum scl = flipNormal ? -dist/2 : dist/2;
   mju_scl3(vec, con->normal, scl);
   mju_rotVecQuat(con->pos, x, quat2);
   mju_zero3(con->tangent);
@@ -759,12 +758,12 @@ static int triangleIntersect(const mjtNum triangle[9], const mjModel* m,
   mju_addToScl3(center, cross+3, mju_dot3(v+3, v+3));
   mju_addToScl3(center, cross+6, mju_dot3(v+6, v+6));
 
-  mjtNum denom = 2.*mju_dot3(v, cross);
+  mjtNum denom = 2*mju_dot3(v, cross);
   if (mju_abs(denom) < mjMINVAL) {
     // degenerate: fall back to simple distance check
     return dist_at_centroid < maxVertDist(triangle, centroid);
   }
-  mju_scl3(center, center, 1./denom);
+  mju_scl3(center, center, 1/denom);
 
   // circumsphere radius
   mjtNum r = mju_sqrt(mju_dot3(center, center));
@@ -909,8 +908,7 @@ typedef struct {
 } MeshSDFContext;
 
 // process a single mesh face inline during BVH traversal
-static void processOneFace(int faceid, mjtBool* bvh_active, int node,
-                           MeshSDFContext* ctx) {
+static void processOneFace(int faceid, MeshSDFContext* ctx) {
   mjtNum corners[9];
   const mjModel* m = ctx->m;
   int face = ctx->faceadr + faceid;
@@ -929,8 +927,6 @@ static void processOneFace(int faceid, mjtBool* bvh_active, int node,
   // use shared helper for Halton sampling + Frank-Wolfe
   processSdfCorners(corners, m, ctx->d, ctx->sdf, ctx->nstartpts,
                     ctx->candidate, ctx->dist, ctx->ncandidate);
-
-  if (bvh_active && *(ctx->ncandidate) > 0) bvh_active[node] = true;
 }
 
 
@@ -958,17 +954,14 @@ static void traverseBVH(const mjtNum* bvh, const int* nodeid, const int* child,
   while (nstack) {
     int node = stack[--nstack];
 
-    // leaf node: call callback
-    if (nodeid[node] != -1) {
-      if (boxIntersect(bvh + 6*node, offset, rotation, m, sdf, d)) {
-        int active = callback(nodeid[node], node, ctx);
-        if (bvh_active && active) bvh_active[node] = true;
-      }
+    if (!boxIntersect(bvh + 6*node, offset, rotation, m, sdf, d)) {
       continue;
     }
 
-    // intermediate node: check bounding box
-    if (!boxIntersect(bvh + 6*node, offset, rotation, m, sdf, d)) {
+    // leaf node: call callback
+    if (nodeid[node] != -1) {
+      int active = callback(nodeid[node], node, ctx);
+      if (bvh_active && active) bvh_active[node] = true;
       continue;
     }
 
@@ -991,12 +984,26 @@ static void traverseBVH(const mjtNum* bvh, const int* nodeid, const int* child,
 static int meshFaceCallback(int face_id, int node, void* ctx) {
   MeshSDFContext* mctx = (MeshSDFContext*)ctx;
   int ncandidate_before = *(mctx->ncandidate);
-  processOneFace(face_id, NULL, node, mctx);
+  processOneFace(face_id, mctx);
   return *(mctx->ncandidate) > ncandidate_before;  // mark active if candidates added
 }
 
 
 //------------------------------ collision functions -----------------------------------------------
+
+// initialize an mjSDF descriptor for a single SDF geom (output storage must outlive sdf)
+void mjc_initSingleSDF(mjSDF* sdf, int* instance, const mjpPlugin** plugin, mjtGeom* geomtype,
+                       const mjModel* m, int g) {
+  int inst = m->geom_plugin[g];
+  *plugin = inst == -1 ? NULL : mjc_getSDF(m, g);
+  *instance = inst == -1 ? m->geom_dataid[g] : inst;
+  *geomtype = mjGEOM_SDF;
+  sdf->id = instance;
+  sdf->type = mjSDFTYPE_SINGLE;
+  sdf->plugin = plugin;
+  sdf->geomtype = geomtype;
+}
+
 
 // collision between a height field and a signed distance field
 int mjc_HFieldSDF(const mjModel* m, mjData* d, mjPreContact* con, int g1, int g2, mjtNum margin) {
@@ -1017,17 +1024,11 @@ int mjc_MeshSDF(const mjModel* m, mjData* d, mjPreContact* con, int g1, int g2, 
   int cnt = 0, ncandidate = 0;
 
   // get sdf plugin
-  int instance = m->geom_plugin[g2];
-  const mjpPlugin* sdf_ptr = instance == -1 ? NULL : mjc_getSDF(m, g2);
-  instance = instance == -1 ? m->geom_dataid[g2] : instance;
-  mjtGeom geomtype = mjGEOM_SDF;
-
-  // copy into data
+  int instance;
+  const mjpPlugin* sdf_ptr;
+  mjtGeom geomtype;
   mjSDF sdf;
-  sdf.id = &instance;
-  sdf.type = mjSDFTYPE_SINGLE;
-  sdf.plugin = &sdf_ptr;
-  sdf.geomtype = &geomtype;
+  mjc_initSingleSDF(&sdf, &instance, &sdf_ptr, &geomtype, m, g2);
 
   // compute transformation from g1 to g2
   mapPose(pos1, quat1, pos2, sdf_quat, offset, rotation);
@@ -1176,21 +1177,16 @@ int mjc_SDF(const mjModel* m, mjData* d, mjPreContact* con, int g1, int g2, mjtN
   // minimize sdf intersection
   mjtNum contacts[3*mjMAXCONPAIR];
 
-  int i = 0, j = 0;
-  while (i < m->opt.sdf_initpoints) {
-    x[0] = aabb[0] + (aabb[3]-aabb[0]) * mju_Halton(j, 2);
-    x[1] = aabb[1] + (aabb[4]-aabb[1]) * mju_Halton(j, 3);
-    x[2] = aabb[2] + (aabb[5]-aabb[2]) * mju_Halton(j, 5);
+  for (int i=0; i < m->opt.sdf_initpoints; i++) {
+    x[0] = aabb[0] + (aabb[3]-aabb[0]) * mju_Halton(i, 2);
+    x[1] = aabb[1] + (aabb[4]-aabb[1]) * mju_Halton(i, 3);
+    x[2] = aabb[2] + (aabb[5]-aabb[2]) * mju_Halton(i, 5);
 
     mju_mulMatVec3(y, rotation2, x);
     mju_addTo3(y, offset2);
 
     mju_mulMatVec3(x, rotation12, y);
     mju_addTo3(x, offset12);
-
-    j++;
-
-    i++;
 
     // start counters
     if (sdf_ptr[0]) {
@@ -1218,6 +1214,18 @@ int mjc_SDF(const mjModel* m, mjData* d, mjPreContact* con, int g1, int g2, mjtN
 }
 
 
+// transform flex element triangle corners from world frame to SDF local frame
+static void transformFlexTri(mjtNum corners[9], const mjModel* m, const mjtNum* vertxpos,
+                             int f, int dim, int elem_idx,
+                             const mjtNum rotation[9], const mjtNum offset[3]) {
+  const int* edata = m->flex_elem + m->flex_elemdataadr[f] + elem_idx*(dim+1);
+  for (int v=0; v < 3; v++) {
+    mju_mulMatVec3(corners + 3*v, rotation, vertxpos + 3*edata[v]);
+    mju_addTo3(corners + 3*v, offset);
+  }
+}
+
+
 // Context for flex element processing during BVH traversal
 typedef struct {
   const mjModel* m;
@@ -1241,21 +1249,10 @@ static int flexElemCallback(int elem_idx, int node, void* ctx) {
   const mjModel* m = fctx->m;
   int dim = fctx->dim;
 
-  // get element vertex indices
-  const int* edata = m->flex_elem + m->flex_elemdataadr[fctx->f] + elem_idx*(dim+1);
-
-  // get triangle corners in world coordinates
-  mjtNum world_corners[9];
-  for (int v = 0; v < 3; v++) {
-    mju_copy3(world_corners + 3*v, fctx->vertxpos + 3*edata[v]);
-  }
-
-  // transform corners to SDF local coordinates
+  // transform triangle corners to SDF local coordinates
   mjtNum corners[9];
-  for (int v = 0; v < 3; v++) {
-    mju_mulMatVec3(corners + 3*v, fctx->rotation, world_corners + 3*v);
-    mju_addTo3(corners + 3*v, fctx->offset);
-  }
+  transformFlexTri(corners, m, fctx->vertxpos, fctx->f, dim, elem_idx,
+                   fctx->rotation, fctx->offset);
 
   // process triangle (per-element candidates)
   mjtNum elem_candidate[3*mjMAXCONPAIR];
@@ -1302,16 +1299,11 @@ int mjc_FlexSDF(const mjModel* m, const mjData* d, mjPreContact* con, int* elem,
   int cnt = 0, ncandidate = 0;
 
   // get SDF info (once for entire flex)
-  int instance = m->geom_plugin[g];
-  const mjpPlugin* sdf_ptr = instance == -1 ? NULL : mjc_getSDF(m, g);
-  instance = instance == -1 ? m->geom_dataid[g] : instance;
-  mjtGeom geomtype = mjGEOM_SDF;
-
+  int instance;
+  const mjpPlugin* sdf_ptr;
+  mjtGeom geomtype;
   mjSDF sdf;
-  sdf.id = &instance;
-  sdf.type = mjSDFTYPE_SINGLE;
-  sdf.plugin = &sdf_ptr;
-  sdf.geomtype = &geomtype;
+  mjc_initSingleSDF(&sdf, &instance, &sdf_ptr, &geomtype, m, g);
 
   // get SDF pose (once for entire flex)
   const mjtNum* sdf_pos = d->geom_xpos + 3*g;
@@ -1333,20 +1325,9 @@ int mjc_FlexSDF(const mjModel* m, const mjData* d, mjPreContact* con, int* elem,
     mjtNum elem_candidate[3*mjMAXCONPAIR];
     mjtNum elem_dist[mjMAXCONPAIR];
     for (int e = 0; e < elemnum; e++) {
-      const int* edata = m->flex_elem + m->flex_elemdataadr[f] + e*(dim+1);
-
-      // get triangle corners in world coordinates
-      mjtNum world_corners[9];
-      for (int v = 0; v < 3; v++) {
-        mju_copy3(world_corners + 3*v, vertxpos + 3*edata[v]);
-      }
-
-      // transform corners to SDF local coordinates
+      // transform triangle corners to SDF local coordinates
       mjtNum corners[9];
-      for (int v = 0; v < 3; v++) {
-        mju_mulMatVec3(corners + 3*v, rotation, world_corners + 3*v);
-        mju_addTo3(corners + 3*v, offset);
-      }
+      transformFlexTri(corners, m, vertxpos, f, dim, e, rotation, offset);
 
       // process triangle using shared helper (per-element candidates)
       int elem_ncandidate = 0;

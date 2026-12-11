@@ -241,9 +241,6 @@ class mjCModel : public mjCModel_, private mjSpec {
   // delete object from the corresponding list
   void operator-=(mjsElement* el);
 
-  // delete default and all descendants
-  void RemoveDefault(mjCDef* def);
-
   // API for access to model elements (outside tree)
   int         NumObjects(mjtObj type);         // number of objects in specified list
   mjCBase*    GetObject(mjtObj type, int id);  // pointer to specified object
@@ -273,11 +270,13 @@ class mjCModel : public mjCModel_, private mjSpec {
   mjCBody* GetWorld();                                              // pointer to world body
   mjCDef*  FindDefault(const std::string& name) const;              // find defaults class name
   mjCDef*  AddDefault(std::string name, mjCDef* parent = nullptr);  // add defaults class to array
-  mjCBase* FindObject(mjtObj type, std::string name) const;  // find object given type and name
-  mjCBase* FindTree(mjCBody* body, mjtObj type, std::string name);  // find tree object given name
-  mjSpec*  FindSpec(std::string name) const;                        // find spec given name
-  mjSpec*  FindSpec(const mjsCompiler* compiler_) const;            // find spec given mjsCompiler
-  void     ActivatePlugin(const mjpPlugin* plugin, int slot);       // activate plugin
+  mjCBase* FindObject(mjtObj type, std::string name) const;         // find object by type and name
+  mjCBase* FindTree(mjCBody*         body,
+                    mjtObj           type,
+                    std::string_view name);                    // find tree object given name
+  mjSpec*  FindSpec(std::string name) const;                   // find spec given name
+  mjSpec*  FindSpec(const mjsCompiler* compiler_) const;       // find spec given mjsCompiler
+  void     ActivatePlugin(const mjpPlugin* plugin, int slot);  // activate plugin
 
   // find object given type and name by searching the list, without the name maps
   mjCBase* SearchObject(mjtObj type, std::string_view name) const;
@@ -449,25 +448,25 @@ class mjCModel : public mjCModel_, private mjSpec {
   void     CompileTree(const mjVFS* vfs, bool textures, bool keyframes);  // assets, kinematic tree
   void     CompileMeshesAndTextures(const mjVFS* vfs, bool textures = true);
 
-  void SetNuser();                      // set nuser fields
-  void IndexAssets();                   // convert asset names into indices
-  void CheckEmptyNames();               // check empty names
-  void SetSizes();                      // compute sizes
-  void ComputeSparseSizes();            // compute nM, nD, nB, nC
-  void AutoSpringDamper(mjModel*);      // automatic stiffness and damping computation
-  void LengthRange(mjModel*, mjData*);  // compute actuator lengthrange
-  void CopyNames(mjModel*);             // copy names, compute name addresses
-  void CopyPaths(mjModel*);             // copy paths, compute path addresses
-  void CopyObjects(mjModel*);           // copy objects outside kinematic tree
-  void CopyTree(mjModel*);              // copy objects inside kinematic tree
-  void FinalizeSimple(mjModel* m);      // finalize simple bodies/dofs including tendon information
+  void SetNuser();                         // set nuser fields
+  void IndexAssets();                      // convert asset names into indices
+  void CheckEmptyNames();                  // check empty names
+  void SetSizes();                         // compute sizes
+  void ComputeSparseSizes();               // compute nM, nD, nB, nC
+  int  CountBodyJacobianNonzeros() const;  // count sparse body-Jacobian nonzeros
+  void AutoSpringDamper(mjModel*);         // automatic stiffness and damping computation
+  void LengthRange(mjModel*, mjData*);     // compute actuator lengthrange
+  void CopyNames(mjModel*);                // copy names, compute name addresses
+  void CopyPaths(mjModel*);                // copy paths, compute path addresses
+  void CopyObjects(mjModel*);              // copy objects outside kinematic tree
+  void CopyTree(mjModel*);                 // copy objects inside kinematic tree
+  void FinalizeSimple(mjModel* m);  // finalize simple bodies/dofs including tendon information
   static mjtByte SimpleBodyLevel(
       const mjCBody* pb);                 // classify candidate simple body by its joints
   void CopyPlugins(mjModel*);             // copy plugin data
   int  CountTendonDofs(const mjModel* m,  // compute number of dofs for a given tendon
                        int            id);
   int  CountNJmom(const mjModel* m);  // compute number of non-zeros in actuator_moment matrix
-  int  CountNJten(const mjModel* m);  // compute number of non-zeros in ten_J matrix
 
   // return the plugin instances that elements or defaults reference by name or point to, including
   // the elements in the subtree of body, which can be outside the tree
@@ -518,11 +517,11 @@ class mjCModel : public mjCModel_, private mjSpec {
 
   // add object of any type
   template <class T>
-  T* AddObject(std::vector<T*>& list, std::string type);
+  T* AddObject(std::vector<T*>& list);
 
   // add object of any type, with defaults parameter
   template <class T>
-  T* AddObjectDefault(std::vector<T*>& list, std::string type, mjCDef* def);
+  T* AddObjectDefault(std::vector<T*>& list, mjCDef* def);
 
   // copy vector of elements of another model to this model
   template <class T>

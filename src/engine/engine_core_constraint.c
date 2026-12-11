@@ -208,7 +208,7 @@ void mj_mixSolRef(mjtNum solref[mjNREF], const mjtNum solref1[mjNREF],
           if (b1 > 0 && b2 > 0) {
             mjtNum lo = mju_min(b1, b2);
             mjtNum hi = mju_max(b1, b2);
-            b = lo / (0.5*(1 + lo/hi));
+            b = 2*lo / (1 + lo/hi);
           } else {
             b = 0;
           }
@@ -223,8 +223,8 @@ void mj_mixSolRef(mjtNum solref[mjNREF], const mjtNum solref1[mjNREF],
       // positive stiffness on both sides: s_i = 1 / sqrt(k_i), z_i = damping ratio
       mjtNum s1 = std1 ? r10*r11 : 1 / mju_sqrt(-r10);
       mjtNum s2 = std2 ? r20*r21 : 1 / mju_sqrt(-r20);
-      mjtNum z1 = std1 ? r11 : 0.5*(-r11)*s1;
-      mjtNum z2 = std2 ? r21 : 0.5*(-r21)*s2;
+      mjtNum z1 = std1 ? r11 : -r11*s1/2;
+      mjtNum z2 = std2 ? r21 : -r21*s2/2;
       mjtNum smax = mju_max(s1, s2);
       if (smax > 0) {
         mjtNum u1 = s1 / smax;
@@ -233,7 +233,7 @@ void mj_mixSolRef(mjtNum solref[mjNREF], const mjtNum solref1[mjNREF],
         mjtNum c2 = u2*u2;
         mjtNum csum = c1 + c2;
         mjtNum zeta = (c1*z1 + c2*z2) / csum;
-        mjtNum s = smax*mju_sqrt(0.5*csum);
+        mjtNum s = smax*mju_sqrt(csum/2);
 
         // stay in standard format when both inputs are standard (preserves refsafe clamping)
         if (std1 && std2) {
@@ -258,8 +258,8 @@ void mj_mixSolRef(mjtNum solref[mjNREF], const mjtNum solref1[mjNREF],
 
   // legacy average (standard) / min (direct or mixed)
   if (r10 > 0 && r20 > 0) {
-    solref[0] = 0.5*(r10 + r20);
-    solref[1] = 0.5*(r11 + r21);
+    solref[0] = (r10 + r20)/2;
+    solref[1] = (r11 + r21)/2;
   } else {
     solref[0] = mju_min(r10, r20);
     solref[1] = mju_min(r11, r21);
@@ -279,7 +279,7 @@ void mj_mixSolImp(mjtNum solimp[mjNIMP], const mjtNum solimp1[mjNIMP],
       if (d1 > 0 && d2 > 0) {
         mjtNum lo = mju_min(d1, d2);
         mjtNum hi = mju_max(d1, d2);
-        solimp[i] = lo / (0.5*(1 + lo/hi));
+        solimp[i] = 2*lo / (1 + lo/hi);
       } else {
         solimp[i] = 0;
       }
@@ -287,14 +287,14 @@ void mj_mixSolImp(mjtNum solimp[mjNIMP], const mjtNum solimp1[mjNIMP],
 
     // shape parameters (width, midpoint, power): arithmetic average
     for (int i=2; i < mjNIMP; i++) {
-      solimp[i] = 0.5*(solimp1[i] + solimp2[i]);
+      solimp[i] = (solimp1[i] + solimp2[i])/2;
     }
     return;
 
   case mjSOLMIX_AVERAGE:
   default:
     for (int i=0; i < mjNIMP; i++) {
-      solimp[i] = 0.5*(solimp1[i] + solimp2[i]);
+      solimp[i] = (solimp1[i] + solimp2[i])/2;
     }
     return;
   }
@@ -527,47 +527,6 @@ static void mj_addConstraint(const mjModel* m, mjData* d,
 }
 
 
-// multiply Jacobian by vector
-void mj_mulJacVec(const mjModel* m, const mjData* d, mjtNum* res, const mjtNum* vec) {
-  // exit if no constraints
-  if (!d->nefc) {
-    return;
-  }
-
-  // sparse Jacobian
-  if (mj_isSparse(m)) {
-    mju_mulMatVecSparse(res, d->efc_J, vec, d->nefc,
-                        d->efc_J_rownnz, d->efc_J_rowadr,
-                        d->efc_J_colind, d->efc_J_rowsuper);
-  }
-
-  // dense Jacobian
-  else {
-    mju_mulMatVec(res, d->efc_J, vec, d->nefc, m->nv);
-  }
-}
-
-
-// multiply JacobianT by vector
-void mj_mulJacTVec(const mjModel* m, const mjData* d, mjtNum* res, const mjtNum* vec) {
-  // exit if no constraints
-  if (!d->nefc) {
-    return;
-  }
-
-  // sparse Jacobian
-  if (mj_isSparse(m)) {
-    mju_mulMatTVecSparse(res, d->efc_J, vec, d->nefc, m->nv,
-                        d->efc_J_rownnz, d->efc_J_rowadr, d->efc_J_colind);
-  }
-
-  // dense Jacobian
-  else {
-    mju_mulMatTVec(res, d->efc_J, vec, d->nefc, m->nv);
-  }
-}
-
-
 // compute global anchor points for connect/weld equality constraints
 static void equalityAnchors(const mjModel* m, const mjData* d, int eq_id,
                             mjtNum pos1[3], mjtNum pos2[3],
@@ -735,17 +694,17 @@ static void mj_instantiateEquality(const mjModel* m, mjData* d) {
         // compute orientation error: neg(q1) * q0 * relpose (axis components only)
         mjtNum* relpose = data+6;
         mji_mulQuat(quat, d->xquat+4*id[0], relpose);   // quat = q0*relpose
-        mji_negQuat(quat1, d->xquat+4*id[1]);           // quat1 = neg(q1)
+        mju_negQuat(quat1, d->xquat+4*id[1]);           // quat1 = neg(q1)
       }
 
       // orientation, site semantic
       else {
-        mji_copy4(quat, d->site_xquat+4*id[0]);
-        mji_negQuat(quat1, d->site_xquat+4*id[1]);
+        mju_copy4(quat, d->site_xquat+4*id[0]);
+        mju_negQuat(quat1, d->site_xquat+4*id[1]);
       }
 
       mji_mulQuat(quat2, quat1, quat);
-      mji_scl3(cpos+3, quat2+1, torquescale);         // scale axis components by torquescale
+      mju_scl3(cpos+3, quat2+1, torquescale);         // scale axis components by torquescale
 
       // correct rotation Jacobian: 0.5 * neg(q1) * (jac0-jac1) * q0 * relpose
       for (int j=0; j < NV; j++) {
@@ -755,13 +714,13 @@ static void mj_instantiateEquality(const mjModel* m, mjData* d) {
         axis[2] = jac[0][5*NV+j];
 
         // apply formula
-        mji_mulQuatAxis(quat2, quat1, axis);    // quat2 = neg(q1)*(jac0-jac1)
+        mju_mulQuatAxis(quat2, quat1, axis);    // quat2 = neg(q1)*(jac0-jac1)
         mji_mulQuat(quat3, quat2, quat);        // quat3 = neg(q1)*(jac0-jac1)*q0*relpose
 
         // correct Jacobian
-        jac[0][3*NV+j] = 0.5*quat3[1];
-        jac[0][4*NV+j] = 0.5*quat3[2];
-        jac[0][5*NV+j] = 0.5*quat3[3];
+        jac[0][3*NV+j] = quat3[1]/2;
+        jac[0][4*NV+j] = quat3[2]/2;
+        jac[0][5*NV+j] = quat3[3]/2;
       }
 
       // scale rotational jacobian by torquescale
@@ -1239,9 +1198,9 @@ void mj_Jdotv(const mjModel* m, mjData* d, mjtNum* result) {
         mju_mulQuat(t3, t3a, qdot0r);
 
         // combine: 0.5 * (term1 + term2 + term3), take vector part, scale
-        result[row+0] -= 0.5 * (t1[1] + t2[1] + t3[1]) * torquescale;
-        result[row+1] -= 0.5 * (t1[2] + t2[2] + t3[2]) * torquescale;
-        result[row+2] -= 0.5 * (t1[3] + t2[3] + t3[3]) * torquescale;
+        result[row+0] -= (t1[1] + t2[1] + t3[1]) * torquescale/2;
+        result[row+1] -= (t1[2] + t2[2] + t3[2]) * torquescale/2;
+        result[row+2] -= (t1[3] + t2[3] + t3[3]) * torquescale/2;
 
         row += 3;
       }
@@ -1775,7 +1734,7 @@ static inline void negFrame(mjtNum Fneg[9], const mjtNum F[9]) {
 static inline void computeContactDof(mjtNum jp[3], const mjtNum* cdof, const mjtNum offset[3]) {
   mjtNum tmp[3];
   mji_cross(tmp, cdof, offset);
-  mji_add3(jp, cdof+3, tmp);
+  mju_add3(jp, cdof+3, tmp);
 }
 
 
@@ -2010,10 +1969,10 @@ static void instantiateContactDense(const mjModel* m, mjData* d, const mjContact
 
   mjtNum offset1[3], offset2[3];
   if (da1 >= 0) {
-    mji_sub3(offset1, con->pos, d->subtree_com + 3*m->body_rootid[bid[0]]);
+    mju_sub3(offset1, con->pos, d->subtree_com + 3*m->body_rootid[bid[0]]);
   }
   if (da2 >= 0) {
-    mji_sub3(offset2, con->pos, d->subtree_com + 3*m->body_rootid[bid[1]]);
+    mju_sub3(offset2, con->pos, d->subtree_com + 3*m->body_rootid[bid[1]]);
   }
 
   int type, nrows = contactRowInfo(&type, dim, ispyramid);
@@ -2039,9 +1998,9 @@ static void instantiateContactDense(const mjModel* m, mjData* d, const mjContact
       const mjtNum* cdof = cdof_all + 6*dof;
       mjtNum tmp[3];
       mji_cross(tmp, cdof, offset2);
-      mji_add3(jp, cdof + 3, tmp);
+      mju_add3(jp, cdof + 3, tmp);
       if (dim > 3) {
-        mji_copy3(jr, cdof);
+        mju_copy3(jr, cdof);
       }
     } else {
       dof = da1;
@@ -2049,10 +2008,10 @@ static void instantiateContactDense(const mjModel* m, mjData* d, const mjContact
       const mjtNum* cdof = cdof_all + 6*dof;
       mjtNum tmp[3];
       mji_cross(jp, cdof, offset1);
-      mji_add3(tmp, cdof + 3, jp);
-      mji_scl3(jp, tmp, -1);
+      mju_add3(tmp, cdof + 3, jp);
+      mju_scl3(jp, tmp, -1);
       if (dim > 3) {
-        mji_scl3(jr, cdof, -1);
+        mju_scl3(jr, cdof, -1);
       }
     }
 
@@ -2123,7 +2082,7 @@ static mjNOINLINE void writeContactSimpleSide(mjtNum* restrict J, int* restrict 
 
   // compute point-to-com offset
   mjtNum offset[3];
-  mji_sub3(offset, con->pos, d->subtree_com + 3*m->body_rootid[body]);
+  mju_sub3(offset, con->pos, d->subtree_com + 3*m->body_rootid[body]);
 
   // freejoint body: first 3 DOFs have jp = I_3 and jr = 0, so F * jp = F
   int k0 = 0;
@@ -2132,7 +2091,7 @@ static mjNOINLINE void writeContactSimpleSide(mjtNum* restrict J, int* restrict 
 
     // frictionless contact
     if (dim == 1) {
-      mji_copy3(J, F);
+      mju_copy3(J, F);
     }
 
     // pyramidal friction cone
@@ -2153,11 +2112,11 @@ static mjNOINLINE void writeContactSimpleSide(mjtNum* restrict J, int* restrict 
 
     // elliptic friction cone
     else {
-      mji_copy3(J, F);
-      mji_copy3(J + NV, F + 3);
-      mji_copy3(J + 2*NV, F + 6);
+      mju_copy3(J, F);
+      mju_copy3(J + NV, F + 3);
+      mju_copy3(J + 2*NV, F + 6);
       for (int r=3; r < dim; r++) {
-        mji_zero3(J + r*NV);
+        mju_zero3(J + r*NV);
       }
     }
   }
@@ -2195,7 +2154,7 @@ static mjNOINLINE void writeContactChainSparse(mjtNum* restrict J, int* restrict
   int da = bodyLastDof(m, body);
 
   mjtNum offset[3];
-  mji_sub3(offset, con->pos, d->subtree_com + 3*m->body_rootid[body]);
+  mju_sub3(offset, con->pos, d->subtree_com + 3*m->body_rootid[body]);
 
   // walk ancestor DOFs backwards into [0, n)
   for (int ci=n-1; ci >= 0; ci--) {
@@ -2257,8 +2216,8 @@ static mjNOINLINE int writeContactSameTreeSparse(mjtNum* restrict J, int* restri
   }
 
   mjtNum offset1[3], offset2[3], Fneg[9];
-  mji_sub3(offset1, con->pos, d->subtree_com + 3*m->body_rootid[bid[0]]);
-  mji_sub3(offset2, con->pos, d->subtree_com + 3*m->body_rootid[bid[1]]);
+  mju_sub3(offset1, con->pos, d->subtree_com + 3*m->body_rootid[bid[0]]);
+  mju_sub3(offset2, con->pos, d->subtree_com + 3*m->body_rootid[bid[1]]);
   negFrame(Fneg, con->frame);
 
   // merge descending chains backwards into [0, NV)
@@ -2582,7 +2541,7 @@ static void diagApprox(const mjModel* m, mjData* d, const mjtNum* con_diag) {
       }
 
       default:
-        mjERROR("unknown constraint type %d", d->efc_type[i]);    // SHOULD NOT OCCUR
+        mjERROR("unknown constraint type %d", m->eq_type[id]);    // SHOULD NOT OCCUR
       }
       break;
 
@@ -2728,7 +2687,7 @@ static inline void getimpedance(const mjtNum* solimp, mjtNum pos, mjtNum margin,
                                 int is_flat, mjtNum a, mjtNum b, mjtNum* imp, mjtNum* impP) {
   // flat function
   if (is_flat) {
-    *imp = 0.5*(solimp[0] + solimp[1]);
+    *imp = (solimp[0] + solimp[1])/2;
     *impP = 0;
     return;
   }
@@ -2975,8 +2934,8 @@ static void mj_makeImpedance(const mjModel* m, mjData* d) {
       // precompute impedance flat flag and power denominators
       c_flat = (solimp[0] == solimp[1] || solimp[2] <= mjMINVAL);
       if (solimp[4] == 2) {
-        c_a = (solimp[3] == 0.5) ? 2 : 1 / solimp[3];
-        c_b = (solimp[3] == 0.5) ? 2 : 1 / (1 - solimp[3]);
+        c_a = (solimp[3] == 0.5f) ? 2 : 1 / solimp[3];
+        c_b = (solimp[3] == 0.5f) ? 2 : 1 / (1 - solimp[3]);
       } else if (solimp[4] != 1) {
         c_a = 1 / power(solimp[3], solimp[4] - 1);
         c_b = 1 / power(1 - solimp[3], solimp[4] - 1);
@@ -3027,7 +2986,7 @@ static void mj_makeImpedance(const mjModel* m, mjData* d) {
       if (refsafe && solref[0] > 0 && K0 > 0 && is_unilateral) {
         mjtNum excess = h2*K0*imp;
         if (excess > 1) {
-          mjtNum fmax = mjMAXIMP*om_imp / mju_max(mjMINVAL, imp*(1 - mjMAXIMP));
+          mjtNum fmax = (mjtNum)mjMAXIMP*om_imp / mju_max(mjMINVAL, imp*(1 - (mjtNum)mjMAXIMP));
           K0 = 1 / (h2*imp);
           B0 = mju_min(B0/mju_sqrt(excess), mju_max(0, fmax-2)/h);
           f0 = 1 + h*B0 + h2*K0*imp;
@@ -4819,7 +4778,7 @@ static mjNOINLINE mjtNum updateEllipticContacts(int start, int nefc,
       else {
         force[i] = -D[i]*jar[i];
         if (flg_cost) {
-          s += 0.5*D[i]*jar[i]*jar[i];
+          s += D[i]*jar[i]*jar[i]/2;
         }
         state[i] = mjCNSTRSTATE_QUADRATIC;
       }
@@ -4902,7 +4861,7 @@ void mj_constraintUpdate_impl(int ne, int nf, int nefc,
   for (int i=0; i < ne; i++) {
     force[i] = -D[i]*jar[i];
     if (cost) {
-      s += 0.5*D[i]*jar[i]*jar[i];
+      s += D[i]*jar[i]*jar[i]/2;
     }
     state[i] = mjCNSTRSTATE_QUADRATIC;
   }
@@ -4912,7 +4871,7 @@ void mj_constraintUpdate_impl(int ne, int nf, int nefc,
     // linear negative
     if (jar[i] <= -R[i]*floss[i]) {
       if (cost) {
-        s += -0.5*R[i]*floss[i]*floss[i] - floss[i]*jar[i];
+        s += -R[i]*floss[i]*floss[i]/2 - floss[i]*jar[i];
       }
 
       force[i] = floss[i];
@@ -4922,7 +4881,7 @@ void mj_constraintUpdate_impl(int ne, int nf, int nefc,
     // linear positive
     else if (jar[i] >= R[i]*floss[i]) {
       if (cost) {
-        s += -0.5*R[i]*floss[i]*floss[i] + floss[i]*jar[i];
+        s += -R[i]*floss[i]*floss[i]/2 + floss[i]*jar[i];
       }
 
       force[i] = -floss[i];
@@ -4933,7 +4892,7 @@ void mj_constraintUpdate_impl(int ne, int nf, int nefc,
     else {
       force[i] = -D[i]*jar[i];
       if (cost) {
-        s += 0.5*D[i]*jar[i]*jar[i];
+        s += D[i]*jar[i]*jar[i]/2;
       }
       state[i] = mjCNSTRSTATE_QUADRATIC;
     }
@@ -4948,7 +4907,7 @@ void mj_constraintUpdate_impl(int ne, int nf, int nefc,
       } else {
         force[i] = -D[i]*jar[i];
         if (cost) {
-          s += 0.5*D[i]*jar[i]*jar[i];
+          s += D[i]*jar[i]*jar[i]/2;
         }
         state[i] = mjCNSTRSTATE_QUADRATIC;
       }
@@ -4968,7 +4927,7 @@ void mj_constraintUpdate_impl(int ne, int nf, int nefc,
     } else {
       force[i] = -D[i]*jar[i];
       if (cost) {
-        s += 0.5*D[i]*jar[i]*jar[i];
+        s += D[i]*jar[i]*jar[i]/2;
       }
       state[i] = mjCNSTRSTATE_QUADRATIC;
     }

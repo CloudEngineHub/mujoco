@@ -123,7 +123,7 @@ static void mj_flexPassiveInterp(const mjModel* m, mjData* d, int f,
 
     // compute displacement
     for (int n = 0; n < npe; n++) {
-      mji_addScl3(displ_e+3*n, xpos_e+3*n, xpos0_e+3*n, -1);
+      mju_addScl3(displ_e+3*n, xpos_e+3*n, xpos0_e+3*n, -1);
     }
 
     // subtract cell-center plastic displacement in corotational frame
@@ -131,10 +131,10 @@ static void mj_flexPassiveInterp(const mjModel* m, mjData* d, int f,
       const mjtNum* sp = d->plastic + m->flex_plasticadr[f] + 6 * fe;
       for (int n = 0; n < npe; n++) {
         mjtNum dx0[3];
-        mji_sub3(dx0, xpos0_e + 3*n, xpos0_e);
-        displ_e[3*n + 0] -= sp[0]*dx0[0] + 0.5*sp[3]*dx0[1] + 0.5*sp[4]*dx0[2];
-        displ_e[3*n + 1] -= 0.5*sp[3]*dx0[0] + sp[1]*dx0[1] + 0.5*sp[5]*dx0[2];
-        displ_e[3*n + 2] -= 0.5*sp[4]*dx0[0] + 0.5*sp[5]*dx0[1] + sp[2]*dx0[2];
+        mju_sub3(dx0, xpos0_e + 3*n, xpos0_e);
+        displ_e[3*n + 0] -= sp[0]*dx0[0] + sp[3]*dx0[1]/2 + sp[4]*dx0[2]/2;
+        displ_e[3*n + 1] -= sp[3]*dx0[0]/2 + sp[1]*dx0[1] + sp[5]*dx0[2]/2;
+        displ_e[3*n + 2] -= sp[4]*dx0[0]/2 + sp[5]*dx0[1]/2 + sp[2]*dx0[2];
       }
     }
 
@@ -152,13 +152,13 @@ static void mj_flexPassiveInterp(const mjModel* m, mjData* d, int f,
       int gidx = gindices[n];
       if (enbl_spring) {
         mjtNum qfrc[3];
-        mji_rotVecQuat(qfrc, frc_e+3*n, quat);
-        mji_addTo3(frc_g + 3*gidx, qfrc);
+        mju_rotVecQuat(qfrc, frc_e+3*n, quat);
+        mju_addTo3(frc_g + 3*gidx, qfrc);
       }
       if (enbl_damper) {
         mjtNum qdmp[3];
-        mji_rotVecQuat(qdmp, dmp_e+3*n, quat);
-        mji_addTo3(dmp_g + 3*gidx, qdmp);
+        mju_rotVecQuat(qdmp, dmp_e+3*n, quat);
+        mju_addTo3(dmp_g + 3*gidx, qdmp);
       }
     }
   }
@@ -180,12 +180,12 @@ static void mj_flexPassiveInterp(const mjModel* m, mjData* d, int f,
       if (enbl_spring) {
         mjtNum qfrc_loc[3];
         mju_mulMatTVec3(qfrc_loc, d->xmat+9*bid, frc_g+3*i);
-        mji_addTo3(d->qfrc_spring + m->body_dofadr[bid], qfrc_loc);
+        mju_addTo3(d->qfrc_spring + m->body_dofadr[bid], qfrc_loc);
       }
       if (enbl_damper) {
         mjtNum qdmp_loc[3];
         mju_mulMatTVec3(qdmp_loc, d->xmat+9*bid, dmp_g+3*i);
-        mji_addTo3(d->qfrc_damper + m->body_dofadr[bid], qdmp_loc);
+        mju_addTo3(d->qfrc_damper + m->body_dofadr[bid], qdmp_loc);
       }
     } else {
       if (enbl_spring) mj_applyFT(m, d, frc_g+3*i, 0, xpos_g+3*i, bid, d->qfrc_spring);
@@ -472,7 +472,7 @@ static void mj_flexPassiveBend1D(const mjModel* m, mjData* d, int f,
               d->qfrc_damper[m->jnt_dofadr[jnt1]] -= tau_d;
             } else if (tail) {
               mjtNum tau_bT[3];
-              mji_scl3(tau_bT, e1, -tau_d / l1);
+              mju_scl3(tau_bT, e1, -tau_d / l1);
               int bw = m->body_weldid[bT];
               for (int i = m->body_dofadr[bw] + m->body_dofnum[bw] - 1;
                    i >= 0; i = m->dof_parentid[i]) {
@@ -483,7 +483,7 @@ static void mj_flexPassiveBend1D(const mjModel* m, mjData* d, int f,
               d->qfrc_damper[m->jnt_dofadr[jnt0]] += tau_d;
             } else if (h == 0 && root_clamped && b0 > 0) {
               mjtNum tau_b0[3];
-              mji_scl3(tau_b0, e0, tau_d / l0);
+              mju_scl3(tau_b0, e0, tau_d / l0);
               int bw = m->body_weldid[b0];
               for (int i = m->body_dofadr[bw] + m->body_dofnum[bw] - 1;
                    i >= 0; i = m->dof_parentid[i]) {
@@ -615,12 +615,12 @@ static void mj_flexPassiveStretch(const mjModel* m, mjData* d, int f,
     for (int e = 0; e < ncg; e++) {
       int n0 = cedge[2*e+0], n1 = cedge[2*e+1];
       mjtNum dif[3];
-      mji_sub3(dif, xpos + 3*n1, xpos + 3*n0);
+      mju_sub3(dif, xpos + 3*n1, xpos + 3*n0);
       mjtNum len = mju_norm3(dif);
       deformed[e] = len;
       if (kD) {
         mjtNum dv[3];
-        mji_sub3(dv, vvel + 3*n1, vvel + 3*n0);
+        mju_sub3(dv, vvel + 3*n1, vvel + 3*n0);
         vel[e] = len > mjMINVAL ? mju_dot3(dif, dv) / len : 0;
       }
     }
@@ -798,10 +798,10 @@ static void mj_springdamper(const mjModel* m, mjData* d) {
           // apply force
           {
             mjtNum dif[3];
-            mji_sub3(dif, d->qpos+padr, qspring);
+            mju_sub3(dif, d->qpos+padr, qspring);
             mjtNum r = mju_norm3(dif);
             mjtNum k = mju_polyForce(stiffness, spoly, r, mjNPOLY, 0);
-            mji_addToScl3(d->qfrc_spring + dadr, dif, -k);
+            mju_addToScl3(d->qfrc_spring + dadr, dif, -k);
           }
 
           // continue with rotations
@@ -814,14 +814,14 @@ static void mj_springdamper(const mjModel* m, mjData* d) {
           {
             // convert quaternion difference into angular "velocity"
             mjtNum dif[3], quat[4];
-            mji_copy4(quat, d->qpos+padr);
+            mju_copy4(quat, d->qpos+padr);
             mju_normalize4(quat);
-            mji_subQuat(dif, quat, qspring);
+            mju_subQuat(dif, quat, qspring);
             mjtNum r = mju_norm3(dif);
             mjtNum k = mju_polyForce(stiffness, spoly, r, mjNPOLY, 0);
 
             // apply torque
-            mji_addToScl3(d->qfrc_spring + dadr, dif, -k);
+            mju_addToScl3(d->qfrc_spring + dadr, dif, -k);
           }
           break;
 
@@ -956,7 +956,7 @@ static int mj_gravcomp(const mjModel* m, mjData* d) {
     int i = sleep_filter ? d->body_awake_ind[b] : b;
     if (m->body_gravcomp[i]) {
       has_gravcomp = 1;
-      mji_scl3(force, m->opt.gravity, -(m->body_mass[i]*m->body_gravcomp[i]));
+      mju_scl3(force, m->opt.gravity, -(m->body_mass[i]*m->body_gravcomp[i]));
       mj_applyFT(m, d, force, torque, d->xipos+3*i, i, d->qfrc_gravcomp);
     }
   }
@@ -1114,12 +1114,12 @@ void mj_passive(const mjModel* m, mjData* d) {
 
   // clear passive force vectors for awake dofs
   if (sleep_filter) {
-    mju_zeroInd(d->qfrc_spring,   nv, dof_awake_ind);
-    mju_zeroInd(d->qfrc_damper,   nv, dof_awake_ind);
-    mju_zeroInd(d->qfrc_gravcomp, nv, dof_awake_ind);
-    mju_zeroInd(d->qfrc_fluid,    nv, dof_awake_ind);
-    mju_zeroInd(d->qfrc_adhesion, nv, dof_awake_ind);
-    mju_zeroInd(d->qfrc_passive,  nv, dof_awake_ind);
+    mju_zeroInd(d->qfrc_spring,   dof_awake_ind, nv);
+    mju_zeroInd(d->qfrc_damper,   dof_awake_ind, nv);
+    mju_zeroInd(d->qfrc_gravcomp, dof_awake_ind, nv);
+    mju_zeroInd(d->qfrc_fluid,    dof_awake_ind, nv);
+    mju_zeroInd(d->qfrc_adhesion, dof_awake_ind, nv);
+    mju_zeroInd(d->qfrc_passive,  dof_awake_ind, nv);
   } else {
     mju_zero(d->qfrc_spring,   nv);
     mju_zero(d->qfrc_damper,   nv);
@@ -1218,51 +1218,51 @@ static void mj_inertiaBoxFluidModel(const mjModel* m, mjData* d, int i) {
   mjtNum lvel[6], wind[6], lwind[6], lfrc[6], bfrc[6], box[3], diam, *inertia;
   inertia = m->body_inertia + 3*i;
   box[0] = mju_sqrt(mju_max(mjMINVAL,
-                            (inertia[1] + inertia[2] - inertia[0])) / m->body_mass[i] * 6.0);
+                            (inertia[1] + inertia[2] - inertia[0])) / m->body_mass[i] * 6);
   box[1] = mju_sqrt(mju_max(mjMINVAL,
-                            (inertia[0] + inertia[2] - inertia[1])) / m->body_mass[i] * 6.0);
+                            (inertia[0] + inertia[2] - inertia[1])) / m->body_mass[i] * 6);
   box[2] = mju_sqrt(mju_max(mjMINVAL,
-                            (inertia[0] + inertia[1] - inertia[2])) / m->body_mass[i] * 6.0);
+                            (inertia[0] + inertia[1] - inertia[2])) / m->body_mass[i] * 6);
 
   // map from CoM-centered to local body-centered 6D velocity
   mj_objectVelocity(m, d, mjOBJ_BODY, i, lvel, 1);
 
   // compute wind in local coordinates
   mju_zero(wind, 6);
-  mji_copy3(wind+3, m->opt.wind);
+  mju_copy3(wind+3, m->opt.wind);
   mju_transformSpatial(lwind, wind, 0, d->xipos+3*i,
                        d->subtree_com+3*m->body_rootid[i], d->ximat+9*i);
 
   // subtract translational component from body velocity
-  mji_subFrom3(lvel+3, lwind+3);
+  mju_subFrom3(lvel+3, lwind+3);
   mju_zero(lfrc, 6);
 
   // set viscous force and torque
   if (m->opt.viscosity > 0) {
     // diameter of sphere approximation
-    diam = (box[0] + box[1] + box[2])/3.0;
+    diam = (box[0] + box[1] + box[2])/3;
 
     // angular viscosity
-    mji_scl3(lfrc, lvel, -mjPI*diam*diam*diam*m->opt.viscosity);
+    mju_scl3(lfrc, lvel, -(mjtNum)mjPI*diam*diam*diam*m->opt.viscosity);
 
     // linear viscosity
-    mji_scl3(lfrc+3, lvel+3, -3.0*mjPI*diam*m->opt.viscosity);
+    mju_scl3(lfrc+3, lvel+3, -3*(mjtNum)mjPI*diam*m->opt.viscosity);
   }
 
   // add lift and drag force and torque
   if (m->opt.density > 0) {
     // force
-    lfrc[3] -= 0.5*m->opt.density*box[1]*box[2]*mju_abs(lvel[3])*lvel[3];
-    lfrc[4] -= 0.5*m->opt.density*box[0]*box[2]*mju_abs(lvel[4])*lvel[4];
-    lfrc[5] -= 0.5*m->opt.density*box[0]*box[1]*mju_abs(lvel[5])*lvel[5];
+    lfrc[3] -= m->opt.density*box[1]*box[2]*mju_abs(lvel[3])*lvel[3]/2;
+    lfrc[4] -= m->opt.density*box[0]*box[2]*mju_abs(lvel[4])*lvel[4]/2;
+    lfrc[5] -= m->opt.density*box[0]*box[1]*mju_abs(lvel[5])*lvel[5]/2;
 
     // torque
     lfrc[0] -= m->opt.density*box[0]*(box[1]*box[1]*box[1]*box[1]+box[2]*box[2]*box[2]*box[2])*
-               mju_abs(lvel[0])*lvel[0]/64.0;
+               mju_abs(lvel[0])*lvel[0]/64;
     lfrc[1] -= m->opt.density*box[1]*(box[0]*box[0]*box[0]*box[0]+box[2]*box[2]*box[2]*box[2])*
-               mju_abs(lvel[1])*lvel[1]/64.0;
+               mju_abs(lvel[1])*lvel[1]/64;
     lfrc[2] -= m->opt.density*box[2]*(box[0]*box[0]*box[0]*box[0]+box[1]*box[1]*box[1]*box[1])*
-               mju_abs(lvel[2])*lvel[2]/64.0;
+               mju_abs(lvel[2])*lvel[2]/64;
   }
   // rotate to global orientation: lfrc -> bfrc
   mji_mulMatVec3(bfrc, d->ximat+9*i, lfrc);
@@ -1285,14 +1285,14 @@ static void mj_ellipsoidFluidModel(const mjModel* m, mjData* d, int bodyid) {
 
     mju_geomSemiAxes(semiaxes, m->geom_size + 3*geomid, m->geom_type[geomid]);
 
-    readFluidGeomInteraction(
+    mj_readFluidGeomInteraction(
       m->geom_fluid + mjNFLUID*geomid, &geom_interaction_coef,
       &blunt_drag_coef, &slender_drag_coef, &ang_drag_coef,
       &kutta_lift_coef, &magnus_lift_coef,
       virtual_mass, virtual_inertia);
 
     // scales all forces, read from MJCF as boolean (0.0 or 1.0)
-    if (geom_interaction_coef == 0.0) {
+    if (geom_interaction_coef == 0) {
       continue;
     }
 
@@ -1301,14 +1301,14 @@ static void mj_ellipsoidFluidModel(const mjModel* m, mjData* d, int bodyid) {
 
     // compute wind in local coordinates
     mju_zero(wind, 6);
-    mji_copy3(wind+3, m->opt.wind);
+    mju_copy3(wind+3, m->opt.wind);
     mju_transformSpatial(lwind, wind, 0,
                          d->geom_xpos + 3*geomid,  // Frame of ref's origin.
                          d->subtree_com + 3*m->body_rootid[bodyid],
                          d->geom_xmat + 9*geomid);  // Frame of ref's orientation.
 
     // subtract translational component from geom velocity
-    mji_subFrom3(lvel+3, lwind+3);
+    mju_subFrom3(lvel+3, lwind+3);
 
     // initialize viscous force and torque
     mju_zero(lfrc, 6);
@@ -1367,9 +1367,9 @@ static void mj_addedMassForces(const mjtNum local_vels[6], const mjtNum local_ac
   mji_cross(added_mass_torque1, virtual_lin_mom, lin_vel);
   mji_cross(added_mass_torque2, virtual_ang_mom, ang_vel);
 
-  mji_addTo3(local_force, added_mass_torque1);
-  mji_addTo3(local_force, added_mass_torque2);
-  mji_addTo3(local_force+3, added_mass_force);
+  mju_addTo3(local_force, added_mass_torque1);
+  mju_addTo3(local_force, added_mass_torque2);
+  mju_addTo3(local_force+3, added_mass_force);
 }
 
 
@@ -1386,7 +1386,7 @@ static inline mjtNum mji_pow2(const mjtNum val) {
 
 static inline mjtNum mji_ellipsoid_max_moment(const mjtNum size[3], const int dir) {
   const mjtNum d0 = size[dir], d1 = size[(dir+1) % 3], d2 = size[(dir+2) % 3];
-  return 8.0/15.0 * mjPI * d0 * mji_pow4(mju_max(d1, d2));
+  return ((mjtNum)8/15) * (mjtNum)mjPI * d0 * mji_pow4(mju_max(d1, d2));
 }
 
 
@@ -1399,11 +1399,12 @@ static void mj_viscousForces(
   const mjtNum ang_drag_coef, mjtNum local_force[6]) {
   const mjtNum lin_vel[3] = {local_vels[3], local_vels[4], local_vels[5]};
   const mjtNum ang_vel[3] = {local_vels[0], local_vels[1], local_vels[2]};
-  const mjtNum volume = 4.0/3.0 * mjPI * size[0] * size[1] * size[2];
+  const mjtNum pi = mjPI;
+  const mjtNum volume = ((mjtNum)4/3) * pi * size[0] * size[1] * size[2];
   const mjtNum d_max = mju_max(mju_max(size[0], size[1]), size[2]);
   const mjtNum d_min = mju_min(mju_min(size[0], size[1]), size[2]);
   const mjtNum d_mid = size[0] + size[1] + size[2] - d_max - d_min;
-  const mjtNum A_max = mjPI * d_max * d_mid;
+  const mjtNum A_max = pi * d_max * d_mid;
 
   mjtNum magnus_force[3];
   mji_cross(magnus_force, ang_vel, lin_vel);
@@ -1413,9 +1414,9 @@ static void mj_viscousForces(
 
   // unit velocity and normalized semi-axes
   const mjtNum speed = mju_norm3(lin_vel);
-  const mjtNum inv_speed = speed > mjMINVAL ? 1.0 / speed : 0.0;
+  const mjtNum inv_speed = speed > mjMINVAL ? 1 / speed : 0;
   const mjtNum v[3] = {lin_vel[0]*inv_speed, lin_vel[1]*inv_speed, lin_vel[2]*inv_speed};
-  const mjtNum inv_dmax = d_max > mjMINVAL ? 1.0 / d_max : 0.0;
+  const mjtNum inv_dmax = d_max > mjMINVAL ? 1 / d_max : 0;
   const mjtNum s[3] = {size[0]*inv_dmax, size[1]*inv_dmax, size[2]*inv_dmax};
 
   // the dot product between velocity and the normal to the cross-section that
@@ -1424,21 +1425,21 @@ static void mj_viscousForces(
   const mjtNum b_raw = mji_pow2(s[2] * s[0]);
   const mjtNum c_raw = mji_pow2(s[0] * s[1]);
   const mjtNum proj_num = a_raw * v[0]*v[0] + b_raw * v[1]*v[1] + c_raw * v[2]*v[2];
-  const mjtNum inv_proj_num = proj_num > mjMINVAL ? 1.0 / proj_num : 0.0;
+  const mjtNum inv_proj_num = proj_num > mjMINVAL ? 1 / proj_num : 0;
   const mjtNum a = a_raw * inv_proj_num;
   const mjtNum b = b_raw * inv_proj_num;
   const mjtNum c = c_raw * inv_proj_num;
   const mjtNum proj_denom = a*a * v[0]*v[0] + b*b * v[1]*v[1] + c*c * v[2]*v[2];
 
   // projected surface in the direction of the velocity
-  const mjtNum A_proj = mjPI * d_max * d_max * mju_sqrt(proj_num * proj_denom);
+  const mjtNum A_proj = pi * d_max * d_max * mju_sqrt(proj_num * proj_denom);
 
   // not-unit normal to ellipsoid's projected area in the direction of velocity
   const mjtNum norm[3] = {a * v[0], b * v[1], c * v[2]};
 
   // cosine between velocity and normal to the surface
   // divided by proj_denom instead of sqrt(proj_denom) to account for skipped normalization in norm
-  const mjtNum cos_alpha = proj_denom > mjMINVAL ? 1.0 / proj_denom : 0.0;
+  const mjtNum cos_alpha = proj_denom > mjMINVAL ? 1 / proj_denom : 0;
   mjtNum kutta_circ[3];
   mji_cross(kutta_circ, norm, lin_vel);
   kutta_circ[0] *= kutta_lift_coef * fluid_density * cos_alpha * A_proj;
@@ -1448,12 +1449,12 @@ static void mj_viscousForces(
   mji_cross(kutta_force, kutta_circ, lin_vel);
 
   // viscous force and torque in Stokes flow, analytical for spherical bodies
-  const mjtNum eq_sphere_D = 2.0/3.0 * (size[0] + size[1] + size[2]);
-  const mjtNum lin_visc_force_coef = 3.0 * mjPI * eq_sphere_D;
-  const mjtNum lin_visc_torq_coef = mjPI * eq_sphere_D*eq_sphere_D*eq_sphere_D;
+  const mjtNum eq_sphere_D = ((mjtNum)2/3) * (size[0] + size[1] + size[2]);
+  const mjtNum lin_visc_force_coef = 3 * pi * eq_sphere_D;
+  const mjtNum lin_visc_torq_coef = pi * eq_sphere_D*eq_sphere_D*eq_sphere_D;
 
   // moments of inertia used to compute angular quadratic drag
-  const mjtNum I_max = 8.0/15.0 * mjPI * d_mid * mji_pow4(d_max);
+  const mjtNum I_max = ((mjtNum)8/15) * pi * d_mid * mji_pow4(d_max);
   const mjtNum II[3] = {
     mji_ellipsoid_max_moment(size, 0),
     mji_ellipsoid_max_moment(size, 1),
@@ -1478,33 +1479,4 @@ static void mj_viscousForces(
   local_force[3] += magnus_force[0] + kutta_force[0] - drag_lin_coef*lin_vel[0];
   local_force[4] += magnus_force[1] + kutta_force[1] - drag_lin_coef*lin_vel[1];
   local_force[5] += magnus_force[2] + kutta_force[2] - drag_lin_coef*lin_vel[2];
-}
-
-
-// read the geom_fluid_coefs array into its constituent parts
-void readFluidGeomInteraction(const mjtNum* geom_fluid_coefs,
-                              mjtNum* geom_fluid_coef,
-                              mjtNum* blunt_drag_coef,
-                              mjtNum* slender_drag_coef,
-                              mjtNum* ang_drag_coef,
-                              mjtNum* kutta_lift_coef,
-                              mjtNum* magnus_lift_coef,
-                              mjtNum virtual_mass[3],
-                              mjtNum virtual_inertia[3]) {
-  int i = 0;
-  geom_fluid_coef[0]   = geom_fluid_coefs[i++];
-  blunt_drag_coef[0]   = geom_fluid_coefs[i++];
-  slender_drag_coef[0] = geom_fluid_coefs[i++];
-  ang_drag_coef[0]     = geom_fluid_coefs[i++];
-  kutta_lift_coef[0]   = geom_fluid_coefs[i++];
-  magnus_lift_coef[0]  = geom_fluid_coefs[i++];
-  virtual_mass[0]      = geom_fluid_coefs[i++];
-  virtual_mass[1]      = geom_fluid_coefs[i++];
-  virtual_mass[2]      = geom_fluid_coefs[i++];
-  virtual_inertia[0]   = geom_fluid_coefs[i++];
-  virtual_inertia[1]   = geom_fluid_coefs[i++];
-  virtual_inertia[2]   = geom_fluid_coefs[i++];
-  if (i != mjNFLUID) {
-    mjERROR("wrong number of entries.");
-  }
 }

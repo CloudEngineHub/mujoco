@@ -16,6 +16,7 @@
 
 #include <inttypes.h>  // IWYU pragma: keep
 #include <limits.h>
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -39,6 +40,7 @@
 #include "engine/engine_util_blas.h"
 #include "engine/engine_util_errmem.h"
 #include "engine/engine_util_misc.h"
+#include "engine/engine_util_sparse.h"
 
 #ifdef mjUSEASAN
   #include <sanitizer/asan_interface.h>
@@ -550,7 +552,10 @@ mjModel* mj_loadModelBuffer(const void* buffer, mjtSize buffer_sz) {
   }
 
   // read mjModel construction fields
-  mjtSize raw_sizes[256];
+#define X(name) + 1
+  enum { kNumModelSizes = 0 MJMODEL_SIZES };
+#undef X
+  mjtSize raw_sizes[kNumModelSizes];
   bufread(raw_sizes, sizeof(mjtSize)*nsize, buffer_sz, buffer, &ptrbuf);
 
   // copy the sizes to an mjModel struct, only its sizes are used
@@ -734,10 +739,10 @@ void mj_makeDofDofSparse(int nv, int nC, int nD, int nM,
     for (int i = 0; i < nv; i++) {
       int adr = rowadr[i];
       int j = 0;
-      while (colind[adr+j] < i && j < rownnz[i]) {
+      while (j < rownnz[i] && colind[adr+j] < i) {
         j++;
       }
-      if (colind[adr+j] != i) {
+      if (j >= rownnz[i] || colind[adr+j] != i) {
         mjERROR("diagonal index not found");
       }
       diag[i] = j;
@@ -1499,7 +1504,7 @@ static void resetData(const mjModel* m, mjData* d, unsigned char debug_value) {
 #endif
           for (int j = n - 1; j >= 0; j--) {
             mjtNum r = (t0 - (n-1-j)*period) / dt;
-            mjtNum r_round = mju_floor(r + 0.5);
+            mjtNum r_round = mju_floor(r + 0.5f);
             if (mju_abs(r - r_round) <= reltol * mju_max(1, mju_abs(r))) {
               r = r_round;
             }
@@ -3230,6 +3235,12 @@ const char* mj_validateReferences(const mjModel* m) {
     int condim = m->flex_condim[f];
     if (condim != 1 && condim != 3 && condim != 4 && condim != 6) {
       return "Invalid model: flex_condim out of bounds.";
+    }
+    if (!isfinite(m->flex_adhesion[f]) || m->flex_adhesion[f] < 0) {
+      return "Invalid model: flex_adhesion must be finite and non-negative.";
+    }
+    if (m->flex_adhesionside[f] < 0 || m->flex_adhesionside[f] > 2) {
+      return "Invalid model: flex_adhesionside out of bounds.";
     }
     // number of cells (volume) or surface quads (shell), computed without overflow
     const int* cellnum = m->flex_cellnum + 3*f;

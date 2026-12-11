@@ -39,6 +39,28 @@ MJAPI int mj_isSparse(const mjModel* m);
 // determine type of solver
 MJAPI int mj_isDual(const mjModel* m);
 
+// return 1 if body is the root of a free rigid subtree: a free joint with fixed descendants
+mjtBool mj_isFreeBody(const mjModel* m, int body);
+
+// return 1 if the 3 translational cdof axes starting at dof da form the 3x3 identity matrix
+static inline int mju_cdofSlideIsEye(const mjtNum* cdof, int da) {
+  const mjtNum* c0 = cdof + 6*(da+0) + 3;
+  const mjtNum* c1 = cdof + 6*(da+1) + 3;
+  const mjtNum* c2 = cdof + 6*(da+2) + 3;
+  return c0[0] == 1 && c0[1] == 0 && c0[2] == 0 &&
+         c1[0] == 0 && c1[1] == 1 && c1[2] == 0 &&
+         c2[0] == 0 && c2[1] == 0 && c2[2] == 1;
+}
+
+
+//-------------------------- Jacobian-related ------------------------------------------------------
+
+// multiply Jacobian by vector
+MJAPI void mj_mulJacVec(const mjModel* m, const mjData* d, mjtNum* res, const mjtNum* vec);
+
+// multiply JacobianT by vector
+MJAPI void mj_mulJacTVec(const mjModel* m, const mjData* d, mjtNum* res, const mjtNum* vec);
+
 
 //-------------------------- sparse chains ---------------------------------------------------------
 
@@ -196,11 +218,14 @@ MJAPI int mj_flexInterpWeights(const mjModel* m, int f, const mjtNum coord[3],
 MJAPI int mj_flexVertWeights(const mjModel* m, int f, int v, int* node, mjtNum* weight);
 
 
+// get a representative body from a flex contact side
+int mj_flexBody(const mjModel* m, const mjContact* con, int side);
+
 // extract 6D force:torque for one contact, in contact frame
 MJAPI void mj_contactForce(const mjModel* m, const mjData* d, int id, mjtNum result[6]);
 
 // count the number of length limit violations for tendon i (0, 1 or 2)
-int tendonLimit(const mjModel* m, const mjtNum* ten_length, int i);
+int mj_tendonLimit(const mjModel* m, const mjtNum* ten_length, int i);
 
 // cable (spatial tendon i with spring range [0, L], L > 0): pull-only spring-damper forces and
 // tension derivatives w.r.t. length and velocity (all outputs optional); return 0 if not a cable
@@ -219,6 +244,17 @@ MJAPI mjtNum mj_actuatorArmature(const mjModel* m, mjtObj type, int id);
 
 // return DC motor winding resistance at the current temperature
 mjtNum mj_dcmotorResistance(const mjModel* m, const mjData* d, int id);
+
+// unpack geom_fluid_coefs into interaction flag, drag, lift, virtual mass, and virtual inertia
+void mj_readFluidGeomInteraction(const mjtNum* geom_fluid_coefs,
+                                 mjtNum* geom_fluid_coef,
+                                 mjtNum* blunt_drag_coef,
+                                 mjtNum* slender_drag_coef,
+                                 mjtNum* ang_drag_coef,
+                                 mjtNum* kutta_lift_coef,
+                                 mjtNum* magnus_lift_coef,
+                                 mjtNum virtual_mass[3],
+                                 mjtNum virtual_inertia[3]);
 
 // high-level warning function: count warnings in mjData, print only the first time
 MJAPI void mj_warning(mjData* d, int warning, int info);
@@ -267,6 +303,9 @@ MJAPI int mj_effTendonPossible(const mjModel* m, int i);
 
 // can this actuator contribute to the metric (model-level type check)
 int mj_effActuatorPossible(const mjModel* m, int i);
+
+// runtime option validation for the discrete integrator: mjERROR on unsupported combinations
+void mj_checkDiscrete(const mjModel* m);
 
 
 //-------------------------- flex elasticity -------------------------------------------------------
@@ -324,8 +363,9 @@ void mj_flexCageHessianMul(const mjModel* m, int f, const int* edge, int nedge,
 
 // wrap an angle into [-pi, pi]
 static inline mjtNum mj_wrapAngle(mjtNum a) {
-  if (a > mjPI || a < -mjPI) {
-    a -= 2 * mjPI * mju_floor((a + mjPI) / (2 * mjPI));
+  const mjtNum pi = mjPI;
+  if (a > pi || a < -pi) {
+    a -= 2*pi * mju_floor((a + pi) / (2*pi));
   }
   return a;
 }

@@ -13,11 +13,14 @@
 // limitations under the License.
 
 #include <cfloat>
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <tuple>
 #include <utility>
+#include <vector>
 #define NAMESPACE ImGui
 #include "dear_imgui_macros.h"
 #include <imgui.h>
@@ -72,6 +75,34 @@ static constexpr const ImVec2 ImVec2_Min_Zero = ImVec2(-FLT_MIN, 0.0f);
 static constexpr const ImVec4 ImVec4_Zero = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
 static constexpr const ImVec4 ImVec4_One = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
 
+namespace {
+
+int CheckVectorSize(const char* name, size_t size, size_t min_size) {
+  if (size < min_size) {
+    throw py::value_error(
+        std::string(name) + " must have at least " + std::to_string(min_size) +
+        (min_size == 1 ? " element, got " : " elements, got ") +
+        std::to_string(size));
+  }
+  if (size > static_cast<size_t>(std::numeric_limits<int>::max())) {
+    throw py::value_error(std::string(name) + " length " +
+                          std::to_string(size) + " exceeds max int");
+  }
+  return static_cast<int>(size);
+}
+
+struct StyleColorsView {
+  ImVec4* colors;
+};
+
+int CheckColorIndex(int i) {
+  if (i < 0) i += ImGuiCol_COUNT;
+  if (i < 0 || i >= ImGuiCol_COUNT) throw py::index_error();
+  return i;
+}
+
+}  // namespace
+
 
 PYBIND11_MODULE(dear_imgui, m) {
   // Types.
@@ -100,13 +131,67 @@ PYBIND11_MODULE(dear_imgui, m) {
   py::implicitly_convertible<py::tuple, ImVec4>();
   py::implicitly_convertible<py::list, ImVec4>();
 
-  py::class_<ImGuiStyle>(m, "Style")
+  py::class_<ImGuiStyle> py_style(m, "Style");
+  py_style
+      .def_readwrite("FontSizeBase", &ImGuiStyle::FontSizeBase)
       .def_readwrite("FontScaleMain", &ImGuiStyle::FontScaleMain)
+      .def_readwrite("FontScaleDpi", &ImGuiStyle::FontScaleDpi)
+      .def_readwrite("Alpha", &ImGuiStyle::Alpha)
+      .def_readwrite("DisabledAlpha", &ImGuiStyle::DisabledAlpha)
+      .def_readwrite("WindowPadding", &ImGuiStyle::WindowPadding)
+      .def_readwrite("WindowRounding", &ImGuiStyle::WindowRounding)
+      .def_readwrite("WindowBorderSize", &ImGuiStyle::WindowBorderSize)
+      .def_readwrite("WindowMinSize", &ImGuiStyle::WindowMinSize)
+      .def_readwrite("WindowTitleAlign", &ImGuiStyle::WindowTitleAlign)
+      .def_readwrite("ChildRounding", &ImGuiStyle::ChildRounding)
+      .def_readwrite("ChildBorderSize", &ImGuiStyle::ChildBorderSize)
+      .def_readwrite("PopupRounding", &ImGuiStyle::PopupRounding)
+      .def_readwrite("PopupBorderSize", &ImGuiStyle::PopupBorderSize)
       .def_readwrite("FramePadding", &ImGuiStyle::FramePadding)
+      .def_readwrite("FrameRounding", &ImGuiStyle::FrameRounding)
+      .def_readwrite("FrameBorderSize", &ImGuiStyle::FrameBorderSize)
       .def_readwrite("ItemSpacing", &ImGuiStyle::ItemSpacing)
-      .def_readwrite("WindowPadding", &ImGuiStyle::WindowPadding);
+      .def_readwrite("ItemInnerSpacing", &ImGuiStyle::ItemInnerSpacing)
+      .def_readwrite("CellPadding", &ImGuiStyle::CellPadding)
+      .def_readwrite("IndentSpacing", &ImGuiStyle::IndentSpacing)
+      .def_readwrite("ColumnsMinSpacing", &ImGuiStyle::ColumnsMinSpacing)
+      .def_readwrite("ScrollbarSize", &ImGuiStyle::ScrollbarSize)
+      .def_readwrite("ScrollbarRounding", &ImGuiStyle::ScrollbarRounding)
+      .def_readwrite("ScrollbarPadding", &ImGuiStyle::ScrollbarPadding)
+      .def_readwrite("GrabMinSize", &ImGuiStyle::GrabMinSize)
+      .def_readwrite("GrabRounding", &ImGuiStyle::GrabRounding)
+      .def_readwrite("ImageRounding", &ImGuiStyle::ImageRounding)
+      .def_readwrite("ImageBorderSize", &ImGuiStyle::ImageBorderSize)
+      .def_readwrite("TabRounding", &ImGuiStyle::TabRounding)
+      .def_readwrite("TabBorderSize", &ImGuiStyle::TabBorderSize)
+      .def_readwrite("TabBarBorderSize", &ImGuiStyle::TabBarBorderSize)
+      .def_readwrite("TabBarOverlineSize", &ImGuiStyle::TabBarOverlineSize)
+      .def_readwrite("ButtonTextAlign", &ImGuiStyle::ButtonTextAlign)
+      .def_readwrite("SelectableTextAlign", &ImGuiStyle::SelectableTextAlign)
+      .def_readwrite("SeparatorSize", &ImGuiStyle::SeparatorSize)
+      .def_readwrite("SeparatorTextBorderSize",
+                     &ImGuiStyle::SeparatorTextBorderSize)
+      .def_readwrite("SeparatorTextAlign", &ImGuiStyle::SeparatorTextAlign)
+      .def_readwrite("SeparatorTextPadding", &ImGuiStyle::SeparatorTextPadding)
+      .def_readwrite("DockingSeparatorSize", &ImGuiStyle::DockingSeparatorSize);
 
   m.def("GetStyle", &ImGui::GetStyle, py::return_value_policy::reference);
+
+  // Register ImFont before ImFontAtlas, and both before ImGuiIO, so the
+  // docstrings of FontAtlas.__getitem__ and IO.Fonts reference the bound
+  // Font and FontAtlas types rather than the raw C++ names.
+  py::class_<ImFont>(m, "Font");
+
+  py::class_<ImFontAtlas>(m, "FontAtlas")
+      .def("__len__", [](const ImFontAtlas& atlas) { return atlas.Fonts.Size; })
+      .def(
+          "__getitem__",
+          [](const ImFontAtlas& atlas, int i) -> ImFont* {
+            if (i < 0) i += atlas.Fonts.Size;
+            if (i < 0 || i >= atlas.Fonts.Size) throw py::index_error();
+            return atlas.Fonts[i];
+          },
+          py::return_value_policy::reference);
 
   py::class_<ImGuiIO>(m, "IO")
       .def_readwrite("ConfigFlags", &ImGuiIO::ConfigFlags)
@@ -172,19 +257,6 @@ PYBIND11_MODULE(dear_imgui, m) {
       .def_readonly("DisplayStart", &ImGuiListClipper::DisplayStart)
       .def_readonly("DisplayEnd", &ImGuiListClipper::DisplayEnd);
 
-  py::class_<ImFontAtlas>(m, "FontAtlas")
-      .def("__len__", [](const ImFontAtlas& atlas) { return atlas.Fonts.Size; })
-      .def(
-          "__getitem__",
-          [](const ImFontAtlas& atlas, int i) -> ImFont* {
-            if (i < 0) i += atlas.Fonts.Size;
-            if (i < 0 || i >= atlas.Fonts.Size) throw py::index_error();
-            return atlas.Fonts[i];
-          },
-          py::return_value_policy::reference);
-
-  py::class_<ImFont>(m, "Font");
-
   // Low-level drawing for custom widgets, e.g.
   //   dl = GetWindowDrawList(); dl.AddCircleFilled(center, 8.0, GetColorU32(col))
   // Colors are packed ImU32 values (see GetColorU32, which applies the style
@@ -221,9 +293,11 @@ PYBIND11_MODULE(dear_imgui, m) {
   m.def("GetForegroundDrawList", []() { return ImGui::GetForegroundDrawList(); }, py::return_value_policy::reference);
 
   // Enumerations.
+  // Each enum that defines a C++ *_None value binds "None_" instead of the
+  // reserved Python keyword "None".
 
   py::enum_<ImGuiWindowFlags_>(m, "WindowFlags")
-      .value("None", ImGuiWindowFlags_None)
+      .value("None_", ImGuiWindowFlags_None)
       .value("NoTitleBar", ImGuiWindowFlags_NoTitleBar)
       .value("NoResize", ImGuiWindowFlags_NoResize)
       .value("NoMove", ImGuiWindowFlags_NoMove)
@@ -255,7 +329,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("DockNodeHost", ImGuiWindowFlags_DockNodeHost);
 
   py::enum_<ImGuiChildFlags_>(m, "ChildFlags")
-      .value("None", ImGuiChildFlags_None)
+      .value("None_", ImGuiChildFlags_None)
       .value("Borders", ImGuiChildFlags_Borders)
       .value("AlwaysUseWindowPadding", ImGuiChildFlags_AlwaysUseWindowPadding)
       .value("ResizeX", ImGuiChildFlags_ResizeX)
@@ -267,7 +341,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("NavFlattened", ImGuiChildFlags_NavFlattened);
 
   py::enum_<ImGuiInputTextFlags_>(m, "InputTextFlags")
-      .value("None", ImGuiInputTextFlags_None)
+      .value("None_", ImGuiInputTextFlags_None)
       .value("CharsDecimal", ImGuiInputTextFlags_CharsDecimal)
       .value("CharsHexadecimal", ImGuiInputTextFlags_CharsHexadecimal)
       .value("CharsScientific", ImGuiInputTextFlags_CharsScientific)
@@ -294,7 +368,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("WordWrap", ImGuiInputTextFlags_WordWrap);
 
   py::enum_<ImGuiTreeNodeFlags_>(m, "TreeNodeFlags")
-      .value("None", ImGuiTreeNodeFlags_None)
+      .value("None_", ImGuiTreeNodeFlags_None)
       .value("Selected", ImGuiTreeNodeFlags_Selected)
       .value("Framed", ImGuiTreeNodeFlags_Framed)
       .value("AllowOverlap", ImGuiTreeNodeFlags_AllowOverlap)
@@ -314,7 +388,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("CollapsingHeader", ImGuiTreeNodeFlags_CollapsingHeader);
 
   py::enum_<ImGuiPopupFlags_>(m, "PopupFlags")
-      .value("None", ImGuiPopupFlags_None)
+      .value("None_", ImGuiPopupFlags_None)
       .value("MouseButtonLeft", ImGuiPopupFlags_MouseButtonLeft)
       .value("MouseButtonRight", ImGuiPopupFlags_MouseButtonRight)
       .value("MouseButtonMiddle", ImGuiPopupFlags_MouseButtonMiddle)
@@ -327,7 +401,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("AnyPopup", ImGuiPopupFlags_AnyPopup);
 
   py::enum_<ImGuiSelectableFlags_>(m, "SelectableFlags")
-      .value("None", ImGuiSelectableFlags_None)
+      .value("None_", ImGuiSelectableFlags_None)
       .value("DontClosePopups", ImGuiSelectableFlags_DontClosePopups)
       .value("SpanAllColumns", ImGuiSelectableFlags_SpanAllColumns)
       .value("AllowDoubleClick", ImGuiSelectableFlags_AllowDoubleClick)
@@ -335,7 +409,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("AllowOverlap", ImGuiSelectableFlags_AllowOverlap);
 
   py::enum_<ImGuiComboFlags_>(m, "ComboFlags")
-      .value("None", ImGuiComboFlags_None)
+      .value("None_", ImGuiComboFlags_None)
       .value("PopupAlignLeft", ImGuiComboFlags_PopupAlignLeft)
       .value("HeightSmall", ImGuiComboFlags_HeightSmall)
       .value("HeightRegular", ImGuiComboFlags_HeightRegular)
@@ -347,7 +421,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("HeightMask", ImGuiComboFlags_HeightMask_);
 
   py::enum_<ImGuiTabBarFlags_>(m, "TabBarFlags")
-      .value("None", ImGuiTabBarFlags_None)
+      .value("None_", ImGuiTabBarFlags_None)
       .value("Reorderable", ImGuiTabBarFlags_Reorderable)
       .value("AutoSelectNewTabs", ImGuiTabBarFlags_AutoSelectNewTabs)
       .value("TabListPopupButton", ImGuiTabBarFlags_TabListPopupButton)
@@ -361,7 +435,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("FittingPolicyDefault", ImGuiTabBarFlags_FittingPolicyDefault_);
 
   py::enum_<ImGuiTabItemFlags_>(m, "TabItemFlags")
-      .value("None", ImGuiTabItemFlags_None)
+      .value("None_", ImGuiTabItemFlags_None)
       .value("UnsavedDocument", ImGuiTabItemFlags_UnsavedDocument)
       .value("SetSelected", ImGuiTabItemFlags_SetSelected)
       .value("NoCloseWithMiddleMouseButton", ImGuiTabItemFlags_NoCloseWithMiddleMouseButton)
@@ -373,7 +447,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("NoAssumedClosure", ImGuiTabItemFlags_NoAssumedClosure);
 
   py::enum_<ImGuiFocusedFlags_>(m, "FocusedFlags")
-      .value("None", ImGuiFocusedFlags_None)
+      .value("None_", ImGuiFocusedFlags_None)
       .value("ChildWindows", ImGuiFocusedFlags_ChildWindows)
       .value("RootWindow", ImGuiFocusedFlags_RootWindow)
       .value("AnyWindow", ImGuiFocusedFlags_AnyWindow)
@@ -382,7 +456,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("RootAndChildWindows", ImGuiFocusedFlags_RootAndChildWindows);
 
   py::enum_<ImGuiHoveredFlags_>(m, "HoveredFlags")
-      .value("None", ImGuiHoveredFlags_None)
+      .value("None_", ImGuiHoveredFlags_None)
       .value("ChildWindows", ImGuiHoveredFlags_ChildWindows)
       .value("RootWindow", ImGuiHoveredFlags_RootWindow)
       .value("AnyWindow", ImGuiHoveredFlags_AnyWindow)
@@ -405,7 +479,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("NoSharedDelay", ImGuiHoveredFlags_NoSharedDelay);
 
   py::enum_<ImGuiDockNodeFlags_>(m, "DockNodeFlags")
-      .value("None", ImGuiDockNodeFlags_None)
+      .value("None_", ImGuiDockNodeFlags_None)
       .value("KeepAliveOnly", ImGuiDockNodeFlags_KeepAliveOnly)
       .value("NoDockingOverCentralNode", ImGuiDockNodeFlags_NoDockingOverCentralNode)
       .value("PassthruCentralNode", ImGuiDockNodeFlags_PassthruCentralNode)
@@ -415,7 +489,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("NoUndocking", ImGuiDockNodeFlags_NoUndocking);
 
   py::enum_<ImGuiDragDropFlags_>(m, "DragDropFlags")
-      .value("None", ImGuiDragDropFlags_None)
+      .value("None_", ImGuiDragDropFlags_None)
       .value("SourceNoPreviewTooltip", ImGuiDragDropFlags_SourceNoPreviewTooltip)
       .value("SourceNoDisableHover", ImGuiDragDropFlags_SourceNoDisableHover)
       .value("SourceNoHoldToOpenOthers", ImGuiDragDropFlags_SourceNoHoldToOpenOthers)
@@ -442,19 +516,19 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("Double", ImGuiDataType_Double);
 
   py::enum_<ImGuiDir>(m, "Dir")
-      .value("None", ImGuiDir_None)
+      .value("None_", ImGuiDir_None)
       .value("Left", ImGuiDir_Left)
       .value("Right", ImGuiDir_Right)
       .value("Up", ImGuiDir_Up)
       .value("Down", ImGuiDir_Down);
 
   py::enum_<ImGuiSortDirection>(m, "SortDirection")
-      .value("None", ImGuiSortDirection_None)
+      .value("None_", ImGuiSortDirection_None)
       .value("Ascending", ImGuiSortDirection_Ascending)
       .value("Descending", ImGuiSortDirection_Descending);
 
   py::enum_<ImGuiInputFlags_>(m, "InputFlags")
-      .value("None", ImGuiInputFlags_None)
+      .value("None_", ImGuiInputFlags_None)
       .value("Repeat", ImGuiInputFlags_Repeat)
       .value("RouteActive", ImGuiInputFlags_RouteActive)
       .value("RouteFocused", ImGuiInputFlags_RouteFocused)
@@ -467,7 +541,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("Tooltip", ImGuiInputFlags_Tooltip);
 
   py::enum_<ImGuiConfigFlags_>(m, "ConfigFlags")
-      .value("None", ImGuiConfigFlags_None)
+      .value("None_", ImGuiConfigFlags_None)
       .value("NavEnableKeyboard", ImGuiConfigFlags_NavEnableKeyboard)
       .value("NavEnableGamepad", ImGuiConfigFlags_NavEnableGamepad)
       .value("NavEnableSetMousePos", ImGuiConfigFlags_NavEnableSetMousePos)
@@ -483,7 +557,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("IsTouchScreen", ImGuiConfigFlags_IsTouchScreen);
 
   py::enum_<ImGuiBackendFlags_>(m, "BackendFlags")
-      .value("None", ImGuiBackendFlags_None)
+      .value("None_", ImGuiBackendFlags_None)
       .value("HasGamepad", ImGuiBackendFlags_HasGamepad)
       .value("HasMouseCursors", ImGuiBackendFlags_HasMouseCursors)
       .value("HasSetMousePos", ImGuiBackendFlags_HasSetMousePos)
@@ -554,6 +628,30 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("NavWindowingDimBg", ImGuiCol_NavWindowingDimBg)
       .value("ModalWindowDimBg", ImGuiCol_ModalWindowDimBg);
 
+  // Register after Col so StyleColors.__getitem__/__setitem__ docstrings
+  // reference dear_imgui.Col rather than raw ImGuiCol_.
+  py::class_<StyleColorsView>(m, "StyleColors")
+      .def("__len__", [](const StyleColorsView&) { return ImGuiCol_COUNT; })
+      .def("__getitem__",
+           [](const StyleColorsView& view, ImGuiCol_ idx) {
+             return view.colors[CheckColorIndex(static_cast<int>(idx))];
+           })
+      .def("__getitem__",
+           [](const StyleColorsView& view, int idx) {
+             return view.colors[CheckColorIndex(idx)];
+           })
+      .def("__setitem__",
+           [](StyleColorsView& view, ImGuiCol_ idx, const ImVec4& col) {
+             view.colors[CheckColorIndex(static_cast<int>(idx))] = col;
+           })
+      .def("__setitem__",
+           [](StyleColorsView& view, int idx, const ImVec4& col) {
+             view.colors[CheckColorIndex(idx)] = col;
+           });
+  py_style.def_property_readonly(
+      "Colors",
+      [](ImGuiStyle& style) { return StyleColorsView{style.Colors}; });
+
   py::enum_<ImGuiStyleVar_>(m, "StyleVar")
       .value("Alpha", ImGuiStyleVar_Alpha)
       .value("DisabledAlpha", ImGuiStyleVar_DisabledAlpha)
@@ -590,14 +688,14 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("DockingSeparatorSize", ImGuiStyleVar_DockingSeparatorSize);
 
   py::enum_<ImGuiButtonFlags_>(m, "ButtonFlags")
-      .value("None", ImGuiButtonFlags_None)
+      .value("None_", ImGuiButtonFlags_None)
       .value("MouseButtonLeft", ImGuiButtonFlags_MouseButtonLeft)
       .value("MouseButtonRight", ImGuiButtonFlags_MouseButtonRight)
       .value("MouseButtonMiddle", ImGuiButtonFlags_MouseButtonMiddle)
       .value("MouseButtonMask", ImGuiButtonFlags_MouseButtonMask_);
 
   py::enum_<ImDrawFlags_>(m, "DrawFlags")
-      .value("None", ImDrawFlags_None)
+      .value("None_", ImDrawFlags_None)
       .value("Closed", ImDrawFlags_Closed)
       .value("RoundCornersTopLeft", ImDrawFlags_RoundCornersTopLeft)
       .value("RoundCornersTopRight", ImDrawFlags_RoundCornersTopRight)
@@ -611,7 +709,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("RoundCornersAll", ImDrawFlags_RoundCornersAll);
 
   py::enum_<ImGuiColorEditFlags_>(m, "ColorEditFlags")
-      .value("None", ImGuiColorEditFlags_None)
+      .value("None_", ImGuiColorEditFlags_None)
       .value("NoAlpha", ImGuiColorEditFlags_NoAlpha)
       .value("NoPicker", ImGuiColorEditFlags_NoPicker)
       .value("NoOptions", ImGuiColorEditFlags_NoOptions)
@@ -642,7 +740,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("InputMask", ImGuiColorEditFlags_InputMask_);
 
   py::enum_<ImGuiSliderFlags_>(m, "SliderFlags")
-      .value("None", ImGuiSliderFlags_None)
+      .value("None_", ImGuiSliderFlags_None)
       .value("AlwaysClamp", ImGuiSliderFlags_AlwaysClamp)
       .value("Logarithmic", ImGuiSliderFlags_Logarithmic)
       .value("NoRoundToFormat", ImGuiSliderFlags_NoRoundToFormat)
@@ -656,7 +754,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("Middle", ImGuiMouseButton_Middle);
 
   py::enum_<ImGuiMouseCursor_>(m, "MouseCursor")
-      .value("None", ImGuiMouseCursor_None)
+      .value("None_", ImGuiMouseCursor_None)
       .value("Arrow", ImGuiMouseCursor_Arrow)
       .value("TextInput", ImGuiMouseCursor_TextInput)
       .value("ResizeAll", ImGuiMouseCursor_ResizeAll)
@@ -665,6 +763,8 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("ResizeNESW", ImGuiMouseCursor_ResizeNESW)
       .value("ResizeNWSE", ImGuiMouseCursor_ResizeNWSE)
       .value("Hand", ImGuiMouseCursor_Hand)
+      .value("Wait", ImGuiMouseCursor_Wait)
+      .value("Progress", ImGuiMouseCursor_Progress)
       .value("NotAllowed", ImGuiMouseCursor_NotAllowed);
 
   py::enum_<ImGuiMouseSource>(m, "MouseSource")
@@ -673,14 +773,14 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("Pen", ImGuiMouseSource_Pen);
 
   py::enum_<ImGuiCond_>(m, "Cond")
-      .value("None", ImGuiCond_None)
+      .value("None_", ImGuiCond_None)
       .value("Always", ImGuiCond_Always)
       .value("Once", ImGuiCond_Once)
       .value("FirstUseEver", ImGuiCond_FirstUseEver)
       .value("Appearing", ImGuiCond_Appearing);
 
   py::enum_<ImGuiTableFlags_>(m, "TableFlags")
-      .value("None", ImGuiTableFlags_None)
+      .value("None_", ImGuiTableFlags_None)
       .value("Resizable", ImGuiTableFlags_Resizable)
       .value("Reorderable", ImGuiTableFlags_Reorderable)
       .value("Hideable", ImGuiTableFlags_Hideable)
@@ -719,7 +819,7 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("SizingMask", ImGuiTableFlags_SizingMask_);
 
   py::enum_<ImGuiTableColumnFlags_>(m, "TableColumnFlags")
-      .value("None", ImGuiTableColumnFlags_None)
+      .value("None_", ImGuiTableColumnFlags_None)
       .value("Disabled", ImGuiTableColumnFlags_Disabled)
       .value("DefaultHide", ImGuiTableColumnFlags_DefaultHide)
       .value("DefaultSort", ImGuiTableColumnFlags_DefaultSort)
@@ -749,17 +849,17 @@ PYBIND11_MODULE(dear_imgui, m) {
       .value("NoDirectResize", ImGuiTableColumnFlags_NoDirectResize_);
 
   py::enum_<ImGuiTableRowFlags_>(m, "TableRowFlags")
-      .value("None", ImGuiTableRowFlags_None)
+      .value("None_", ImGuiTableRowFlags_None)
       .value("Headers", ImGuiTableRowFlags_Headers);
 
   py::enum_<ImGuiTableBgTarget_>(m, "TableBgTarget")
-      .value("None", ImGuiTableBgTarget_None)
+      .value("None_", ImGuiTableBgTarget_None)
       .value("RowBg0", ImGuiTableBgTarget_RowBg0)
       .value("RowBg1", ImGuiTableBgTarget_RowBg1)
       .value("CellBg", ImGuiTableBgTarget_CellBg);
 
   py::enum_<ImGuiKey>(m, "Key")
-      .value("None", ImGuiKey_None)
+      .value("None_", ImGuiKey_None)
       .value("Tab", ImGuiKey_Tab)
       .value("LeftArrow", ImGuiKey_LeftArrow)
       .value("RightArrow", ImGuiKey_RightArrow)
@@ -1025,7 +1125,9 @@ PYBIND11_MODULE(dear_imgui, m) {
   DEF0(PopTextWrapPos);
   DEF0(GetFontSize);
   DEF0(GetFontTexUvWhitePixel);
-  DEF2(GetColorU32, (ImGuiCol, idx, ), (float, alpha_mul, = 1.0f));
+  // Use ImGuiCol_ (not int ImGuiCol) so packed ImU32 colors < 0x80000000
+  // dispatch to the ImU32 overload instead of indexing style.Colors.
+  DEF2(GetColorU32, (ImGuiCol_, idx, ), (float, alpha_mul, = 1.0f));
   DEF1(GetColorU32, (const ImVec4&, col, ));
   DEF2(GetColorU32, (ImU32, col, ), (float, alpha_mul, = 1.0f));
   DEF1(GetStyleColorVec4, (ImGuiCol, idx, ));
@@ -1112,36 +1214,37 @@ PYBIND11_MODULE(dear_imgui, m) {
   DEF1(SmallButton, (ImString, label, ));
   DEF3(InvisibleButton, (ImString, str_id, ), (const ImVec2&, size, ), (ImGuiButtonFlags, flags, = 0));
   DEF2(ArrowButton, (ImString, str_id, ), (ImGuiDir, dir, ));
-  DEF2_F(Checkbox, (ImString, label, ), (bool*, v, ), {
-    auto result = ImGui::Checkbox(label, v);
-    return std::make_tuple(result, *v);
+  DEF2_F(Checkbox, (ImString, label, ), (bool, v, .none(false)), {
+    auto result = ImGui::Checkbox(label, &v);
+    return std::make_tuple(result, v);
   });
   DEF2(RadioButton, (ImString, label, ), (bool, active, ));
   DEF3(ProgressBar, (float, fraction, ), (const ImVec2&, size_arg, = ImVec2_Min_Zero), (ImNullableString, overlay, = nullptr));
   DEF0(Bullet);
   DEF1(TextLink, (ImString, label, ));
   DEF2(TextLinkOpenURL, (ImString, label, ), (ImNullableString, url, = nullptr));
-  DEF6_F(Image, (long, user_texture_id, ), (const ImVec2&, image_size, ), (const ImVec2&, uv0, = ImVec2_Zero), (const ImVec2&, uv1, = ImVec2_One), (const ImVec4&, tint_col, = ImVec4_One), (const ImVec4&, border_col, = ImVec4_Zero), {
-    return ImGui::Image(reinterpret_cast<void*>(user_texture_id), image_size, uv0, uv1, tint_col, border_col);
+  DEF6_F(Image, (ImTextureID, user_texture_id, ), (const ImVec2&, image_size, ), (const ImVec2&, uv0, = ImVec2_Zero), (const ImVec2&, uv1, = ImVec2_One), (const ImVec4&, tint_col, = ImVec4_One), (const ImVec4&, border_col, = ImVec4_Zero), {
+    return ImGui::Image(ImTextureRef(user_texture_id), image_size, uv0, uv1, tint_col, border_col);
   });
 
-  DEF7_F(ImageButton, (ImString, str_id, ), (long, user_texture_id, ), (const ImVec2&, image_size, ), (const ImVec2&, uv0, = ImVec2_Zero), (const ImVec2&, uv1, = ImVec2_One), (const ImVec4&, bg_col, = ImVec4_Zero), (const ImVec4&, tint_col, = ImVec4_One), {
-    return ImGui::ImageButton(str_id, reinterpret_cast<void*>(user_texture_id), image_size, uv0, uv1, bg_col, tint_col);
+  DEF7_F(ImageButton, (ImString, str_id, ), (ImTextureID, user_texture_id, ), (const ImVec2&, image_size, ), (const ImVec2&, uv0, = ImVec2_Zero), (const ImVec2&, uv1, = ImVec2_One), (const ImVec4&, bg_col, = ImVec4_Zero), (const ImVec4&, tint_col, = ImVec4_One), {
+    return ImGui::ImageButton(str_id, ImTextureRef(user_texture_id), image_size, uv0, uv1, bg_col, tint_col);
   });
   DEF3(BeginCombo, (ImString, label, ), (ImString, preview_value, ), (ImGuiComboFlags, flags, = 0));
   DEF0(EndCombo);
   m.def(
       "Combo",
       [](const std::string& label, int current_item,
-         std::vector<std::string> items, int popup_max_height_in_items) {
+         const std::vector<std::string>& items, int popup_max_height_in_items) {
+        const int count = CheckVectorSize("items", items.size(), 0);
         std::vector<const char*> items_ptr;
         items_ptr.reserve(items.size());
         for (const auto& item : items) {
           items_ptr.push_back(item.c_str());
         }
         const auto result =
-            ImGui::Combo(label.c_str(), &current_item, items_ptr.data(),
-                         items_ptr.size(), popup_max_height_in_items);
+            ImGui::Combo(label.c_str(), &current_item, items_ptr.data(), count,
+                         popup_max_height_in_items);
         return std::make_tuple(result, current_item);
       },
       py::arg("label"), py::arg("current_item"), py::arg("items"),
@@ -1162,61 +1265,61 @@ PYBIND11_MODULE(dear_imgui, m) {
       py::arg("label"), py::arg("current_item"),
       py::arg("items_separated_by_zeros"),
       py::arg("popup_max_height_in_items") = -1);
-  DEF7_F(DragFloat, (ImString, label, ), (float*, v,   ), (float, v_speed, = 1.0f), (float, v_min, = 0.0f), (float, v_max, = 0.0f), (ImString, format, = "%.3f"), (ImGuiSliderFlags, flags, = 0), {
-    const auto result = ImGui::DragFloat(label, v, v_speed, v_min, v_max, format, flags);
-    return std::make_tuple(result, *v);
+  DEF7_F(DragFloat, (ImString, label, ), (float, v, ), (float, v_speed, = 1.0f), (float, v_min, = 0.0f), (float, v_max, = 0.0f), (ImString, format, = "%.3f"), (ImGuiSliderFlags, flags, = 0), {
+    const auto result = ImGui::DragFloat(label, &v, v_speed, v_min, v_max, format, flags);
+    return std::make_tuple(result, v);
   });
   DEF7_F(DragFloatN, (ImString, label, ), (std::vector<float>, v, ), (float, v_speed, = 1.0f), (float, v_min, = 0.0f), (float, v_max, = 0.0f), (ImString, format, = "%.3f"), (ImGuiSliderFlags, flags, = 0), {
-    const auto result = ImGui::DragScalarN(label, ImGuiDataType_Float, v.data(), v.size(), v_speed, &v_min, &v_max, format, flags);
+    const auto result = ImGui::DragScalarN(label, ImGuiDataType_Float, v.data(), CheckVectorSize("v", v.size(), 1), v_speed, &v_min, &v_max, format, flags);
     return std::make_tuple(result, v);
   });
-  DEF7_F(DragInt, (ImString, label, ), (int*, v, ), (float, v_speed, = 1.0f), (int, v_min, = 0), (int, v_max, = 0), (ImString, format, = "%d"), (ImGuiSliderFlags, flags, = 0), {
-    const auto result = ImGui::DragInt(label, v, v_speed, v_min, v_max, format, flags);
-    return std::make_tuple(result, *v);
+  DEF7_F(DragInt, (ImString, label, ), (int, v, ), (float, v_speed, = 1.0f), (int, v_min, = 0), (int, v_max, = 0), (ImString, format, = "%d"), (ImGuiSliderFlags, flags, = 0), {
+    const auto result = ImGui::DragInt(label, &v, v_speed, v_min, v_max, format, flags);
+    return std::make_tuple(result, v);
   });
   DEF7_F(DragIntN, (ImString, label, ), (std::vector<int>, v, ), (float, v_speed, = 1.0f), (int, v_min, = 0), (int, v_max, = 0), (ImString, format, = "%d"), (ImGuiSliderFlags, flags, = 0), {
-    const auto result = ImGui::DragScalarN(label, ImGuiDataType_S32, v.data(), v.size(), v_speed, &v_min, &v_max, format, flags);
+    const auto result = ImGui::DragScalarN(label, ImGuiDataType_S32, v.data(), CheckVectorSize("v", v.size(), 1), v_speed, &v_min, &v_max, format, flags);
     return std::make_tuple(result, v);
   });
-  DEF6_F(SliderFloat, (ImString, label, ), (float*, v, ), (float, v_min, ), (float, v_max, ), (ImString, format, = "%.3f"), (ImGuiSliderFlags, flags, = 0), {
-    const auto result = ImGui::SliderFloat(label, v, v_min, v_max, format, flags);
-    return std::make_tuple(result, *v);
+  DEF6_F(SliderFloat, (ImString, label, ), (float, v, ), (float, v_min, ), (float, v_max, ), (ImString, format, = "%.3f"), (ImGuiSliderFlags, flags, = 0), {
+    const auto result = ImGui::SliderFloat(label, &v, v_min, v_max, format, flags);
+    return std::make_tuple(result, v);
   });
   DEF6_F(SliderFloatN, (ImString, label, ), (std::vector<float>, v, ), (float, v_min, ), (float, v_max, ), (ImString, format, = "%.3f"), (ImGuiSliderFlags, flags, = 0), {
-    const auto result = ImGui::SliderScalarN(label, ImGuiDataType_Float, v.data(), v.size(), &v_min, &v_max, format, flags);
+    const auto result = ImGui::SliderScalarN(label, ImGuiDataType_Float, v.data(), CheckVectorSize("v", v.size(), 1), &v_min, &v_max, format, flags);
     return std::make_tuple(result, v);
   });
-  DEF6_F(SliderAngle, (ImString, label, ), (float*, v_rad, ), (float, v_degrees_min, = -360.0f), (float, v_degrees_max, = +360.0f), (ImString, format, = "%.0f deg"), (ImGuiSliderFlags, flags, = 0), {
-    const auto result = ImGui::SliderAngle(label, v_rad, v_degrees_min, v_degrees_max, format, flags);
-    return std::make_tuple(result, *v_rad);
+  DEF6_F(SliderAngle, (ImString, label, ), (float, v_rad, ), (float, v_degrees_min, = -360.0f), (float, v_degrees_max, = +360.0f), (ImString, format, = "%.0f deg"), (ImGuiSliderFlags, flags, = 0), {
+    const auto result = ImGui::SliderAngle(label, &v_rad, v_degrees_min, v_degrees_max, format, flags);
+    return std::make_tuple(result, v_rad);
   });
-  DEF6_F(SliderInt, (ImString, label, ), (int*, v, ), (int, v_min, ), (int, v_max, ), (ImString, format, = "%d"), (ImGuiSliderFlags, flags, = 0), {
-    const auto result = ImGui::SliderInt(label, v, v_min, v_max, format, flags);
-    return std::make_tuple(result, *v);
+  DEF6_F(SliderInt, (ImString, label, ), (int, v, ), (int, v_min, ), (int, v_max, ), (ImString, format, = "%d"), (ImGuiSliderFlags, flags, = 0), {
+    const auto result = ImGui::SliderInt(label, &v, v_min, v_max, format, flags);
+    return std::make_tuple(result, v);
   });
   DEF6_F(SliderIntN, (ImString, label, ), (std::vector<int>, v, ), (int, v_min, ), (int, v_max, ), (ImString, format, = "%d"), (ImGuiSliderFlags, flags, = 0), {
-    const auto result = ImGui::SliderScalarN(label, ImGuiDataType_S32, v.data(), v.size(), &v_min, &v_max, format, flags);
+    const auto result = ImGui::SliderScalarN(label, ImGuiDataType_S32, v.data(), CheckVectorSize("v", v.size(), 1), &v_min, &v_max, format, flags);
     return std::make_tuple(result, v);
   });
-  DEF6_F(InputFloat, (ImString, label, ), (float*, v, ), (float, step, = 0.0f), (float, step_fast, = 0.0f), (ImString, format, = "%.3f"), (ImGuiInputTextFlags, flags, = 0), {
-    const auto result = ImGui::InputFloat(label, v, step, step_fast, format, flags);
-    return std::make_tuple(result, *v);
+  DEF6_F(InputFloat, (ImString, label, ), (float, v, ), (float, step, = 0.0f), (float, step_fast, = 0.0f), (ImString, format, = "%.3f"), (ImGuiInputTextFlags, flags, = 0), {
+    const auto result = ImGui::InputFloat(label, &v, step, step_fast, format, flags);
+    return std::make_tuple(result, v);
   });
   DEF4_F(InputFloatN, (ImString, label, ), (std::vector<float>, v, ), (ImString, format, = "%.3f"), (ImGuiInputTextFlags, flags, = 0), {
-    const auto result = ImGui::InputScalarN(label, ImGuiDataType_Float, v.data(), v.size(), NULL, NULL, format, flags);
+    const auto result = ImGui::InputScalarN(label, ImGuiDataType_Float, v.data(), CheckVectorSize("v", v.size(), 1), NULL, NULL, format, flags);
     return std::make_tuple(result, v);
   });
-  DEF5_F(InputInt, (ImString, label, ), (int*, v, ), (int, step, = 1), (int, step_fast, = 100), (ImGuiInputTextFlags, flags, = 0), {
-    const auto result = ImGui::InputInt(label, v, step, step_fast, flags);
-    return std::make_tuple(result, *v);
+  DEF5_F(InputInt, (ImString, label, ), (int, v, ), (int, step, = 1), (int, step_fast, = 100), (ImGuiInputTextFlags, flags, = 0), {
+    const auto result = ImGui::InputInt(label, &v, step, step_fast, flags);
+    return std::make_tuple(result, v);
   });
   DEF3_F(InputIntN, (ImString, label, ), (std::vector<int>, v, ), (ImGuiInputTextFlags, flags, = 0), {
-    const auto result = ImGui::InputScalarN(label, ImGuiDataType_S32, v.data(), v.size(), NULL, NULL, "%d", flags);
+    const auto result = ImGui::InputScalarN(label, ImGuiDataType_S32, v.data(), CheckVectorSize("v", v.size(), 1), NULL, NULL, "%d", flags);
     return std::make_tuple(result, v);
   });
-  DEF6_F(InputDouble, (ImString, label, ), (double*, v, ), (double, step, = 0.0), (double, step_fast, = 0.0), (ImString, format, = "%.6f"), (ImGuiInputTextFlags, flags, = 0), {
-    const auto result = ImGui::InputDouble(label, v, step, step_fast, format, flags);
-    return std::make_tuple(result, *v);
+  DEF6_F(InputDouble, (ImString, label, ), (double, v, ), (double, step, = 0.0), (double, step_fast, = 0.0), (ImString, format, = "%.6f"), (ImGuiInputTextFlags, flags, = 0), {
+    const auto result = ImGui::InputDouble(label, &v, step, step_fast, format, flags);
+    return std::make_tuple(result, v);
   });
   DEF3_F(InputText, (ImString, label, ), (std::string, text, ), (ImGuiInputTextFlags, flags, = 0), {
     const auto result = ImGui::InputText(label, &text, flags);
@@ -1231,19 +1334,25 @@ PYBIND11_MODULE(dear_imgui, m) {
     return std::make_tuple(result, text);
   });
   DEF3_F(ColorEdit3, (ImString, label, ), (std::vector<float>, col, ), (ImGuiColorEditFlags, flags, = 0), {
+    CheckVectorSize("col", col.size(), 3);
     const auto result = ImGui::ColorEdit3(label, col.data(), flags);
     return std::make_tuple(result, col);
   });
   DEF3_F(ColorEdit4, (ImString, label, ), (std::vector<float>, col, ), (ImGuiColorEditFlags, flags, = 0), {
+    CheckVectorSize("col", col.size(), (flags & ImGuiColorEditFlags_NoAlpha) ? 3 : 4);
     const auto result = ImGui::ColorEdit4(label, col.data(), flags);
     return std::make_tuple(result, col);
   });
   DEF3_F(ColorPicker3, (ImString, label, ), (std::vector<float>, col, ), (ImGuiColorEditFlags, flags, = 0), {
+    CheckVectorSize("col", col.size(), 3);
     const auto result = ImGui::ColorPicker3(label, col.data(), flags);
     return std::make_tuple(result, col);
   });
-  DEF4_F(ColorPicker4, (ImString, label, ), (std::vector<float>, col, ), (ImGuiColorEditFlags, flags, = 0), (const float*, ref_col, = nullptr), {
-    const auto result = ImGui::ColorPicker4(label, col.data(), flags, ref_col);
+  DEF4_F(ColorPicker4, (ImString, label, ), (std::vector<float>, col, ), (ImGuiColorEditFlags, flags, = 0), (std::optional<std::vector<float>>, ref_col, = std::nullopt), {
+    const size_t min_size = (flags & ImGuiColorEditFlags_NoAlpha) ? 3 : 4;
+    CheckVectorSize("col", col.size(), min_size);
+    if (ref_col.has_value()) CheckVectorSize("ref_col", ref_col->size(), min_size);
+    const auto result = ImGui::ColorPicker4(label, col.data(), flags, ref_col.has_value() ? ref_col->data() : nullptr);
     return std::make_tuple(result, col);
   });
   DEF4(ColorButton, (ImString, desc_id, ), (const ImVec4&, col, ), (ImGuiColorEditFlags, flags, = 0), (const ImVec2&, size, = ImVec2_Zero));
@@ -1260,15 +1369,16 @@ PYBIND11_MODULE(dear_imgui, m) {
   DEF0(TreePop);
   DEF0(GetTreeNodeToLabelSpacing);
   DEF2(CollapsingHeader, (ImString, label, ), (ImGuiTreeNodeFlags, flags, = 0));
-  DEF3_F(CollapsingHeader2, (ImString, label, ), (bool*, p_visible, ), (ImGuiTreeNodeFlags, flags, = 0), {
-    const auto result = ImGui::CollapsingHeader(label, p_visible, flags);
-    return std::make_tuple(result, *p_visible);
+  DEF3_F(CollapsingHeader2, (ImString, label, ), (std::optional<bool>, p_visible, ), (ImGuiTreeNodeFlags, flags, = 0), {
+    bool visible = p_visible.value_or(true);
+    const auto result = ImGui::CollapsingHeader(label, p_visible.has_value() ? &visible : nullptr, flags);
+    return std::make_tuple(result, visible);
   });
   DEF2(SetNextItemOpen, (bool, is_open, ), (ImGuiCond, cond, = 0));
   DEF4(Selectable, (ImString, label, ), (bool, selected, = false), (ImGuiSelectableFlags, flags, = 0), (const ImVec2&, size, = ImVec2_Zero));
-  DEF4_F(Selectable2, (ImString, label, ), (bool*, p_selected, ), (ImGuiSelectableFlags, flags, = 0), (const ImVec2&, size, = ImVec2_Zero), {
-    const auto result = ImGui::Selectable(label, p_selected, flags, size);
-    return std::make_tuple(result, *p_selected);
+  DEF4_F(Selectable2, (ImString, label, ), (bool, p_selected, .none(false)), (ImGuiSelectableFlags, flags, = 0), (const ImVec2&, size, = ImVec2_Zero), {
+    const auto result = ImGui::Selectable(label, &p_selected, flags, size);
+    return std::make_tuple(result, p_selected);
   });
   DEF2(BeginListBox, (ImString, label, ), (const ImVec2&, size, = ImVec2_Zero));
   DEF0(EndListBox);
@@ -1283,9 +1393,9 @@ PYBIND11_MODULE(dear_imgui, m) {
   DEF2(BeginMenu, (ImString, label, ), (bool, enabled, = true));
   DEF0(EndMenu);
   DEF4(MenuItem, (ImString, label, ), (ImNullableString, shortcut, = nullptr), (bool, selected, = false), (bool, enabled, = true));
-  DEF4_F(MenuItem, (ImString, label, ), (ImNullableString, shortcut, ), (bool*, p_selected, ), (bool, enabled, = true), {
-    const auto result = ImGui::MenuItem(label, shortcut, p_selected, enabled);
-    return std::make_tuple(result, *p_selected);
+  DEF4_F(MenuItem2, (ImString, label, ), (ImNullableString, shortcut, ), (bool, p_selected, .none(false)), (bool, enabled, = true), {
+    const auto result = ImGui::MenuItem(label, shortcut, &p_selected, enabled);
+    return std::make_tuple(result, p_selected);
   });
   DEF0(BeginTooltip);
   DEF0(EndTooltip);
@@ -1339,9 +1449,10 @@ PYBIND11_MODULE(dear_imgui, m) {
   DEF0(GetColumnsCount);
   DEF2(BeginTabBar, (ImString, str_id, ), (ImGuiTabBarFlags, flags, = 0));
   DEF0(EndTabBar);
-  DEF3_F(BeginTabItem, (ImString, label, ), (bool*, p_open, ), (ImGuiTabItemFlags, flags, = 0), {
-    const auto result = ImGui::BeginTabItem(label, p_open, flags);
-    return std::make_tuple(result, p_open ? *p_open : true);
+  DEF3_F(BeginTabItem, (ImString, label, ), (std::optional<bool>, p_open, ), (ImGuiTabItemFlags, flags, = 0), {
+    bool open = p_open.value_or(true);
+    const auto result = ImGui::BeginTabItem(label, p_open.has_value() ? &open : nullptr, flags);
+    return std::make_tuple(result, open);
   });
   // Convenience overload for non-closable tab items.
   // This function returns a boolean so you can call it directly in an if condition.
@@ -1390,8 +1501,20 @@ PYBIND11_MODULE(dear_imgui, m) {
   });
   DEF1(ColorConvertU32ToFloat4, (ImU32, in, ));
   DEF1(ColorConvertFloat4ToU32, (const ImVec4&, in, ));
-  DEF6(ColorConvertRGBtoHSV, (float, r, ), (float, g, ), (float, b, ), (float&, out_h, ), (float&, out_s, ), (float&, out_v, ));
-  DEF6(ColorConvertHSVtoRGB, (float, h, ), (float, s, ), (float, v, ), (float&, out_r, ), (float&, out_g, ), (float&, out_b, ));
+  DEF3_F(ColorConvertRGBtoHSV, (float, r, ), (float, g, ), (float, b, ), {
+    float h = 0.0f;
+    float s = 0.0f;
+    float v = 0.0f;
+    ImGui::ColorConvertRGBtoHSV(r, g, b, h, s, v);
+    return std::make_tuple(h, s, v);
+  });
+  DEF3_F(ColorConvertHSVtoRGB, (float, h, ), (float, s, ), (float, v, ), {
+    float r = 0.0f;
+    float g = 0.0f;
+    float b = 0.0f;
+    ImGui::ColorConvertHSVtoRGB(h, s, v, r, g, b);
+    return std::make_tuple(r, g, b);
+  });
   DEF1(IsKeyDown, (ImGuiKey, key, ));
   DEF2(IsKeyPressed, (ImGuiKey, key, ), (bool, repeat, = true));
   DEF1(IsKeyReleased, (ImGuiKey, key, ));

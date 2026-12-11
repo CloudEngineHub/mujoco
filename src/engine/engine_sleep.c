@@ -388,42 +388,6 @@ int mj_wake(const mjModel* m, mjData* d) {
 }
 
 
-// get a representative body from a flex contact side
-int mj_flexBody(const mjModel* m, const mjContact* con, int side) {
-  int f = con->flex[side];
-
-  // flex vertex contact (non-interpolated)
-  if (con->vert[side] >= 0 && m->flex_interp[f] == 0) {
-    return m->flex_vertbodyid[m->flex_vertadr[f] + con->vert[side]];
-  }
-
-  // flex element contact (non-interpolated): return first dynamic vertex body if any
-  if (con->elem[side] >= 0 && m->flex_interp[f] == 0) {
-    int dim = m->flex_dim[f];
-    const int* edata = m->flex_elem + m->flex_elemdataadr[f] + con->elem[side]*(dim+1);
-    const int* vertbodyid = m->flex_vertbodyid + m->flex_vertadr[f];
-    for (int j = 0; j <= dim; j++) {
-      int b = vertbodyid[edata[j]];
-      if (m->body_treeid[b] >= 0) {
-        return b;
-      }
-    }
-    return vertbodyid[edata[0]];
-  }
-
-  // interpolated flex: return the first dynamic node body if any, else first node body
-  int nodenum = m->flex_nodenum[f];
-  const int* nodebodyid = m->flex_nodebodyid + m->flex_nodeadr[f];
-  for (int j = 0; j < nodenum; j++) {
-    int b = nodebodyid[j];
-    if (m->body_treeid[b] >= 0) {
-      return b;
-    }
-  }
-  return nodebodyid[0];
-}
-
-
 // wake sleeping trees with collision contact, return number of woke trees
 int mj_wakeCollision(const mjModel* m, mjData* d) {
   int ntree = m->ntree, ncon = d->ncon, nwoke = 0;
@@ -495,7 +459,7 @@ int mj_wakeTendon(const mjModel* m, mjData* d) {
 
     // skip tendons that are not constrained or do not affect the discrete metric
     int has_limit = !mjDISABLED(mjDSBL_CONSTRAINT) && !mjDISABLED(mjDSBL_LIMIT) &&
-                    (treenum == 2) && tendonLimit(m, d->ten_length, i);
+                    (treenum == 2) && mj_tendonLimit(m, d->ten_length, i);
     int has_friction = !mjDISABLED(mjDSBL_CONSTRAINT) && !mjDISABLED(mjDSBL_FRICTIONLOSS) &&
                        (treenum == 2) && (m->tendon_frictionloss[i] > 0);
     int is_constraint = has_limit || has_friction;
@@ -683,9 +647,9 @@ static inline void mj_sleepTrees(const mjModel* m, mjData* d, const int* tree, i
 
     // SHOULD NOT OCCUR
     else if (d->tree_asleep[current] >= 0) {
-      mjERROR("trying to sleep tree %d which is already asleep", i);
+      mjERROR("trying to sleep tree %d which is already asleep", current);
     } else {
-      mjERROR("trying to sleep tree %d which is not ready to sleep", i);
+      mjERROR("trying to sleep tree %d which is not ready to sleep", current);
     }
 
     // set tree velocity and acceleration to zero

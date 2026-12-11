@@ -360,8 +360,8 @@ static inline mjtNum pairMinSize(const mjModel* m, int g1, int g2) {
 // return step sweep distance if geom g moves faster than min_size
 static mjtNum geomStepSweep(const mjModel* m, const mjData* d, int g, mjtNum min_size,
                             mjtNum dx[3], mjtNum dw[3]) {
-  if (dx) mji_zero3(dx);
-  if (dw) mji_zero3(dw);
+  if (dx) mju_zero3(dx);
+  if (dw) mju_zero3(dw);
   if (g < 0 || m->geom_type[g] == mjGEOM_PLANE || !mjc_GeomSupported(m->geom_type[g])) {
     return 0;
   }
@@ -374,51 +374,65 @@ static mjtNum geomStepSweep(const mjModel* m, const mjData* d, int g, mjtNum min
     return 0;
   }
 
-  if (dx) mji_copy3(dx, dx_copy);
-  if (dw) mji_copy3(dw, dw_copy);
+  if (dx) mju_copy3(dx, dx_copy);
+  if (dw) mju_copy3(dw, dw_copy);
   return s;
 }
 
 
-// return 1 if any geom in body pair (b1, b2) sweeps past the pair's minimum geom half-thickness
-static int bodyPairHasFastGeom(const mjModel* m, const mjData* d, int b1, int b2) {
-  int adr1 = m->body_geomadr[b1], num1 = m->body_geomnum[b1];
-  int adr2 = m->body_geomadr[b2], num2 = m->body_geomnum[b2];
-  mjtNum min_size = mjMAXVAL;
-  for (int i = 0; i < num1; i++) {
-    int g = adr1 + i;
-    if ((!mjcb_contactfilter && filterGeomBody(m, g, b2)) ||
+// update min_size with the minimum half-thickness of supported non-plane geoms on body b vs other
+static mjtNum bodyMinGeomSize(const mjModel* m, int b, int other, mjtNum min_size) {
+  int adr = m->body_geomadr[b], num = m->body_geomnum[b];
+  for (int i=0; i < num; i++) {
+    int g = adr + i;
+    if ((!mjcb_contactfilter && filterGeomBody(m, g, other)) ||
         m->geom_type[g] == mjGEOM_PLANE || !mjc_GeomSupported(m->geom_type[g])) {
       continue;
     }
     min_size = mju_min(min_size, geomMinSize(m, g));
   }
-  for (int i = 0; i < num2; i++) {
-    int g = adr2 + i;
-    if ((!mjcb_contactfilter && filterGeomBody(m, g, b1)) ||
-        m->geom_type[g] == mjGEOM_PLANE || !mjc_GeomSupported(m->geom_type[g])) {
-      continue;
-    }
-    min_size = mju_min(min_size, geomMinSize(m, g));
-  }
-  if (min_size >= mjMAXVAL) {
-    return 0;
-  }
-  for (int i = 0; i < num1; i++) {
-    int g = adr1 + i;
-    if ((mjcb_contactfilter || !filterGeomBody(m, g, b2)) &&
-        geomStepSweep(m, d, g, min_size, NULL, NULL) > 0) {
-      return 1;
-    }
-  }
-  for (int i = 0; i < num2; i++) {
-    int g = adr2 + i;
-    if ((mjcb_contactfilter || !filterGeomBody(m, g, b1)) &&
+  return min_size;
+}
+
+
+// return 1 if any unfiltered geom on body b (against other) sweeps past min_size
+static int bodyHasFastGeom(const mjModel* m, const mjData* d, int b, int other, mjtNum min_size) {
+  int adr = m->body_geomadr[b], num = m->body_geomnum[b];
+  for (int i=0; i < num; i++) {
+    int g = adr + i;
+    if ((mjcb_contactfilter || !filterGeomBody(m, g, other)) &&
         geomStepSweep(m, d, g, min_size, NULL, NULL) > 0) {
       return 1;
     }
   }
   return 0;
+}
+
+
+// return 1 if any geom in body pair (b1, b2) sweeps past the pair's minimum geom half-thickness
+static int bodyPairHasFastGeom(const mjModel* m, const mjData* d, int b1, int b2) {
+  mjtNum min_size = bodyMinGeomSize(m, b1, b2, mjMAXVAL);
+  min_size = bodyMinGeomSize(m, b2, b1, min_size);
+  if (min_size >= mjMAXVAL) {
+    return 0;
+  }
+  return bodyHasFastGeom(m, d, b1, b2, min_size) || bodyHasFastGeom(m, d, b2, b1, min_size);
+}
+
+
+// return 1 if swept bounding sphere of geom g lies strictly past margin of plane gplane
+static inline int filterPlaneSwept(const mjModel* m, const mjData* d, int gplane, int g,
+                                   const mjtNum dx[3], mjtNum sweep, mjtNum margin) {
+  if (m->geom_type[gplane] != mjGEOM_PLANE || m->geom_rbound[g] <= 0) {
+    return 0;
+  }
+  mjtNum dist = planeGeomDist(m, d, gplane, g);
+  if (sweep > 0) {
+    const mjtNum* mat = d->geom_xmat + 9*gplane;
+    mjtNum n[3] = {mat[2], mat[5], mat[8]};
+    dist = mju_min(dist, dist + mju_dot3(n, dx));
+  }
+  return dist > margin + m->geom_rbound[g];
 }
 
 
@@ -432,7 +446,7 @@ static inline int filterSphereStatic(const mjModel* m, const mjData* d,
   if (r1 > 0 && r2 > 0) {
     mjtNum bound = r1 + r2 + margin;
     mjtNum dif[3];
-    mji_sub3(dif, d->geom_xpos + 3*g2, d->geom_xpos + 3*g1);
+    mju_sub3(dif, d->geom_xpos + 3*g2, d->geom_xpos + 3*g1);
     return mju_dot3(dif, dif) > bound*bound;
   }
 
@@ -480,34 +494,13 @@ static int mj_filterSphere(const mjModel* m, const mjData* d, int g1, int g2, mj
 
     // tau is the minimum of |diff + t*v|^2 on the line segment [0, 1]
     mjtNum tau = (vv > mjMINVAL) ? mju_clip(-mju_dot3(diff, v) / vv, 0.0, 1.0) : 0.0;
-    mji_addScl3(closest, diff, v, tau);
+    mju_addScl3(closest, diff, v, tau);
     return mju_dot3(closest, closest) > bound * bound;
   }
 
   // one geom is a plane
-  if (m->geom_type[g1] == mjGEOM_PLANE && m->geom_rbound[g2] > 0) {
-    mjtNum dist = planeGeomDist(m, d, g1, g2);
-    if (s2 > 0) {
-      const mjtNum* mat1 = d->geom_xmat + 9*g1;
-      mjtNum n1[3] = {mat1[2], mat1[5], mat1[8]};
-      dist = mju_min(dist, dist + mju_dot3(n1, dx2));
-    }
-    if (dist > margin + m->geom_rbound[g2]) {
-      return 1;
-    }
-  }
-  if (m->geom_type[g2] == mjGEOM_PLANE && m->geom_rbound[g1] > 0) {
-    mjtNum dist = planeGeomDist(m, d, g2, g1);
-    if (s1 > 0) {
-      const mjtNum* mat2 = d->geom_xmat + 9*g2;
-      mjtNum n2[3] = {mat2[2], mat2[5], mat2[8]};
-      dist = mju_min(dist, dist + mju_dot3(n2, dx1));
-    }
-    if (dist > margin + m->geom_rbound[g1]) {
-      return 1;
-    }
-  }
-  return 0;
+  return filterPlaneSwept(m, d, g1, g2, dx2, s2, margin) ||
+         filterPlaneSwept(m, d, g2, g1, dx1, s1, margin);
 }
 
 
@@ -736,9 +729,15 @@ static void pushPairArena(mjData* d, mjcPairArena* arena, const mjcPair* pair) {
 }
 
 
+// return number of candidate pairs currently stored in arena
+static inline int arenaPairCount(const mjData* d, const mjcPairArena* arena) {
+  return (int)((d->parena - arena->parena) / sizeof(mjcPair));
+}
+
+
 // assign a shared filter group to arena pairs from start to the current end when >= 2 pairs exist
 static inline void assignGroup(mjData* d, mjcPairArena* arena, int start) {
-  int end = (int)((d->parena - arena->parena) / sizeof(mjcPair));
+  int end = arenaPairCount(d, arena);
   if (end - start >= 2) {
     int grp = arena->ngroup++;
     mjcPair* pairs = (mjcPair*)((char*)d->arena + arena->parena);
@@ -772,6 +771,42 @@ static inline int canAllocPairs(const mjData* d, const mjcPairArena* arena, size
 }
 
 
+// expand a heightfield subgrid into virtual triangular prism pairs, or fall back to *pair
+static void pushHFieldPrisms(const mjModel* m, mjData* d, mjcPairArena* arena,
+                             mjcPair* pair, int* sub_g, int ghfield, int maxcon,
+                             int rmin, int rmax, int cmin, int cmax, mjtNum zmin,
+                             int assign_group) {
+  size_t max_prism = 2 * (size_t)(rmax - rmin) * (size_t)(cmax - cmin);
+  if (!canAllocPairs(d, arena, max_prism, maxcon)) {
+    // fall back to single unexpanded pair to avoid arena/stack blowup
+    pushPairArena(d, arena, pair);
+    return;
+  }
+  int start = arenaPairCount(d, arena);
+  int hid = m->geom_dataid[ghfield];
+  int ncol = m->hfield_ncol[hid];
+  mjtNum size2 = m->hfield_size[4*hid+2];
+  const float* hdata = m->hfield_data + m->hfield_adr[hid];
+
+  for (int r=rmin; r < rmax; r++) {
+    for (int c=cmin; c < cmax; c++) {
+      int mask = mjc_hfieldCellMask(hdata, ncol, size2, r, c, zmin);
+      if (mask & 1) {
+        *sub_g = mjc_hfieldPrismId(r, c, 0, ncol - 1);
+        pushPairArena(d, arena, pair);
+      }
+      if (mask & 2) {
+        *sub_g = mjc_hfieldPrismId(r, c, 1, ncol - 1);
+        pushPairArena(d, arena, pair);
+      }
+    }
+  }
+  if (assign_group) {
+    assignGroup(d, arena, start);
+  }
+}
+
+
 // push a geom-geom collision pair (or expand piece pairs) onto the arena
 static void pushGeomGeom(const mjModel* m, mjData* d, mjcPairArena* arena,
                          int g1, int g2, int ipair) {
@@ -789,7 +824,6 @@ static void pushGeomGeom(const mjModel* m, mjData* d, mjcPairArena* arena,
   pair.geom_geom.g1 = g1;
   pair.geom_geom.g2 = g2;
   pair.geom_geom.ipair = ipair;
-  pair.geom_geom.spec = 0;
 
   // expand heightfield vs convex geom into virtual triangular prism piece pairs
   if (mjCOLLISIONFUNC[type1][type2] == mjc_ConvexHField) {
@@ -799,32 +833,8 @@ static void pushGeomGeom(const mjModel* m, mjData* d, mjcPairArena* arena,
     if (!mjc_hfieldSubgridGeom(m, d, g1, g2, margin, &rmin, &rmax, &cmin, &cmax, &zmin)) {
       return;
     }
-    size_t max_prism = 2 * (size_t)(rmax - rmin) * (size_t)(cmax - cmin);
-    if (!canAllocPairs(d, arena, max_prism, mjc_maxContacts(m, type1, type2))) {
-      // fall back to single unexpanded pair (serial mjc_ConvexHField) to avoid arena/stack blowup
-      pushPairArena(d, arena, &pair);
-      return;
-    }
-    int start = (int)((d->parena - arena->parena) / sizeof(mjcPair));
-    int hid = m->geom_dataid[g1];
-    int ncol = m->hfield_ncol[hid];
-    mjtNum size2 = m->hfield_size[4*hid+2];
-    const float* hdata = m->hfield_data + m->hfield_adr[hid];
-
-    for (int r = rmin; r < rmax; r++) {
-      for (int c = cmin; c < cmax; c++) {
-        int mask = mjc_hfieldCellMask(hdata, ncol, size2, r, c, zmin);
-        if (mask & 1) {
-          pair.geom_geom.sub_g1 = mjc_hfieldPrismId(r, c, 0, ncol - 1);
-          pushPairArena(d, arena, &pair);
-        }
-        if (mask & 2) {
-          pair.geom_geom.sub_g1 = mjc_hfieldPrismId(r, c, 1, ncol - 1);
-          pushPairArena(d, arena, &pair);
-        }
-      }
-    }
-    assignGroup(d, arena, start);
+    pushHFieldPrisms(m, d, arena, &pair, &pair.geom_geom.sub_g1, g1,
+                     mjc_maxContacts(m, type1, type2), rmin, rmax, cmin, cmax, zmin, 1);
     return;
   }
 
@@ -866,7 +876,6 @@ static void pushGeomElem(const mjModel* m, mjData* d, mjcPairArena* arena,
   pair.geom_elem.g = g;
   pair.geom_elem.f = f;
   pair.geom_elem.e = e;
-  pair.geom_elem.sub_g = -1;
 
   // expand heightfield vs flex element into virtual triangular prism piece pairs
   if (m->geom_type[g] == mjGEOM_HFIELD) {
@@ -888,34 +897,8 @@ static void pushGeomElem(const mjModel* m, mjData* d, mjcPairArena* arena,
     if (!mjc_hfieldSubgridElem(m, d, g, f, e, dist_bound, &rmin, &rmax, &cmin, &cmax, &zmin)) {
       return;
     }
-    size_t max_prism = 2 * (size_t)(rmax - rmin) * (size_t)(cmax - cmin);
-    if (!canAllocPairs(d, arena, max_prism, 1)) {
-      // fall back to single unexpanded pair (serial hfield-elem loop) to avoid arena/stack blowup
-      pushPairArena(d, arena, &pair);
-      return;
-    }
-    int start = (int)((d->parena - arena->parena) / sizeof(mjcPair));
-    int hid = m->geom_dataid[g];
-    int ncol = m->hfield_ncol[hid];
-    mjtNum size2 = m->hfield_size[4*hid+2];
-    const float* hdata = m->hfield_data + m->hfield_adr[hid];
-
-    for (int r = rmin; r < rmax; r++) {
-      for (int c = cmin; c < cmax; c++) {
-        int mask = mjc_hfieldCellMask(hdata, ncol, size2, r, c, zmin);
-        if (mask & 1) {
-          pair.geom_elem.sub_g = mjc_hfieldPrismId(r, c, 0, ncol - 1);
-          pushPairArena(d, arena, &pair);
-        }
-        if (mask & 2) {
-          pair.geom_elem.sub_g = mjc_hfieldPrismId(r, c, 1, ncol - 1);
-          pushPairArena(d, arena, &pair);
-        }
-      }
-    }
-    if (group < 0) {
-      assignGroup(d, arena, start);
-    }
+    pushHFieldPrisms(m, d, arena, &pair, &pair.geom_elem.sub_g, g, 1,
+                     rmin, rmax, cmin, cmax, zmin, group < 0);
     return;
   }
 
@@ -1187,7 +1170,7 @@ void mj_collision(const mjModel* m, mjData* d) {
         int f = bf2 - nbody;
 
         // process body geoms
-        for (int g=m->body_geomadr[bf1]; g < geomadr_end1; g++) {
+        for (int g=geomadr1; g < geomadr_end1; g++) {
           // bitmask filtering at the geom-flex level
           if (filterGeomFlex(m, g, f)) {
             continue;
@@ -1302,7 +1285,7 @@ void mj_collision(const mjModel* m, mjData* d) {
   }
 
   // warn if candidate pairs overflowed the arena
-  int npair_arena = (int)((d->parena - arena.parena) / sizeof(mjcPair));
+  int npair_arena = arenaPairCount(d, &arena);
   if (arena.npair > npair_arena) {
     mj_warning(d, mjWARN_CONTACTFULL, arena.npair);
   }
@@ -1396,12 +1379,12 @@ static inline void initOBBFrame(mjOBBFrame* f,
   if (xmat1) {
     mulMatTVec3(f->t1, xmat1, dp);
   } else {
-    mji_copy3(f->t1, dp);
+    mju_copy3(f->t1, dp);
   }
   if (xmat2) {
     mulMatTVec3(f->t2, xmat2, dp);
   } else {
-    mji_copy3(f->t2, dp);
+    mju_copy3(f->t2, dp);
   }
 }
 
@@ -1677,19 +1660,19 @@ int mj_collideOBB(const mjtNum aabb1[6], const mjtNum aabb2[6],
   if (*initialize) {
     initOBBFrame(&f, xpos1, xmat1, xpos2, xmat2);
     for (int i=0; i < 3; i++) {
-      mji_copy3(product + 0 + 3*i, f.r[i]);
-      mji_copy3(product + 9 + 3*i, f.ar[i]);
+      mju_copy3(product + 0 + 3*i, f.r[i]);
+      mju_copy3(product + 9 + 3*i, f.ar[i]);
     }
-    mji_copy3(offset + 0, f.t1);
-    mji_copy3(offset + 3, f.t2);
+    mju_copy3(offset + 0, f.t1);
+    mju_copy3(offset + 3, f.t2);
     *initialize = 0;
   } else {
     for (int i=0; i < 3; i++) {
-      mji_copy3(f.r[i],  product + 0 + 3*i);
-      mji_copy3(f.ar[i], product + 9 + 3*i);
+      mju_copy3(f.r[i],  product + 0 + 3*i);
+      mju_copy3(f.ar[i], product + 9 + 3*i);
     }
-    mji_copy3(f.t1, offset + 0);
-    mji_copy3(f.t2, offset + 3);
+    mju_copy3(f.t1, offset + 0);
+    mju_copy3(f.t2, offset + 3);
   }
 
   return collideOBBFrame(aabb1, aabb2, margin, &f);
@@ -1718,16 +1701,14 @@ static mjNOINLINE void bvhStackError(void) {
 
 
 // sort n > 1 candidate pairs starting at start_pair
-static mjNOINLINE void sortTreePairs(const mjModel* m, mjData* d, mjcPairArena* arena,
-                                     int start_pair, int n) {
+static mjNOINLINE void sortTreePairs(mjData* d, mjcPairArena* arena, int start_pair, int n) {
   // insertion sort for small pair counts (avoids stack allocation)
-  void* ctx = (void*)m;
   mjcPair* pairs = (mjcPair*) ((char*) d->arena + arena->parena) + start_pair;
   if (n <= 8) {
     for (int i=1; i < n; i++) {
       mjcPair tmp = pairs[i];
       int j = i - 1;
-      while (j >= 0 && pairCompare(pairs + j, &tmp, ctx) > 0) {
+      while (j >= 0 && pairCompare(pairs + j, &tmp, NULL) > 0) {
         pairs[j+1] = pairs[j];
         j--;
       }
@@ -1739,8 +1720,18 @@ static mjNOINLINE void sortTreePairs(const mjModel* m, mjData* d, mjcPairArena* 
   // merge sort for larger pair counts
   mj_markStack(d);
   mjcPair* buf = mjSTACKALLOC(d, n, mjcPair);
-  pairSort(pairs, buf, n, ctx);
+  pairSort(pairs, buf, n, NULL);
   mj_freeStack(d);
+}
+
+
+// return maximum geom gap over body b (clamped below at 0)
+static inline mjtNum bodyMaxGap(const mjModel* m, int b) {
+  mjtNum gap = 0;
+  for (int g=m->body_geomadr[b]; g < m->body_geomadr[b]+m->body_geomnum[b]; g++) {
+    gap = mju_max(gap, m->geom_gap[g]);
+  }
+  return gap;
 }
 
 
@@ -1779,12 +1770,18 @@ static void mj_collideTree(const mjModel* m, mjData* d, mjcPairArena* arena, int
   // intermediate-level margin (hoisted out of traversal loop)
   mjtNum mid_margin;
   if (isbody1 && isbody2) {
-    mid_margin = mj_assignMargin(m, m->body_margin[bf1] + m->body_margin[bf2]);
+    mid_margin = mjENABLED(mjENBL_OVERRIDE)
+                 ? m->opt.o_margin + bodyMaxGap(m, bf1) + bodyMaxGap(m, bf2)
+                 : m->body_margin[bf1] + m->body_margin[bf2];
   } else if (isbody1) {
-    mid_margin = mj_assignMargin(m, m->body_margin[bf1] + m->flex_margin[f2]) + m->flex_gap[f2];
+    mid_margin = mjENABLED(mjENBL_OVERRIDE)
+                 ? m->opt.o_margin + bodyMaxGap(m, bf1) + m->flex_gap[f2]
+                 : m->body_margin[bf1] + m->flex_margin[f2] + m->flex_gap[f2];
   } else {
-    mid_margin = mj_assignMargin(m, m->flex_margin[f1] + m->flex_margin[f2]) +
-                 (bf1 != bf2 ? m->flex_gap[f1] + m->flex_gap[f2] : 0);
+    mid_margin = bf1 != bf2
+                 ? mj_assignMargin(m, m->flex_margin[f1] + m->flex_margin[f2]) +
+                   m->flex_gap[f1] + m->flex_gap[f2]
+                 : 0;
   }
 
   // used with rotated bounding boxes (when bodies are involved)
@@ -1804,7 +1801,7 @@ static void mj_collideTree(const mjModel* m, mjData* d, mjcPairArena* arena, int
 
   int nstack = 1;
   stack[0].node1 = stack[0].node2 = 0;
-  int start_pair = (int)((d->parena - arena->parena) / sizeof(mjcPair));
+  int start_pair = arenaPairCount(d, arena);
 
   // for body:flex, if dof-less body has planes, call pushGeomFlex
   if (isbody1 && !isbody2 && m->body_dofnum[m->body_weldid[bf1]] == 0) {
@@ -2055,10 +2052,10 @@ static void mj_collideTree(const mjModel* m, mjData* d, mjcPairArena* arena, int
   }
 
   // sort pairs generated by this tree collision
-  int end_pair = (int)((d->parena - arena->parena) / sizeof(mjcPair));
+  int end_pair = arenaPairCount(d, arena);
   int n = end_pair - start_pair;
   if (n > 1) {
-    sortTreePairs(m, d, arena, start_pair, n);
+    sortTreePairs(d, arena, start_pair, n);
   }
 
   if (local_stack) {
@@ -2179,7 +2176,8 @@ static void makeAAMM(const mjModel* m, const mjData* d,
                      mjtNum* x_max, mjtNum* y_max, mjtNum* z_max,
                      int bf, const mjSAPFrame* sap_frame) {
   mjtNum aamm[6] = {0};
-  mjtNum override_margin = mjENABLED(mjENBL_OVERRIDE) ? 0.5 * m->opt.o_margin : 0;
+  int is_override = mjENABLED(mjENBL_OVERRIDE);
+  mjtNum override_margin = is_override ? m->opt.o_margin/2 : 0;
 
   // body
   if (bf < m->nbody) {
@@ -2198,8 +2196,8 @@ static void makeAAMM(const mjModel* m, const mjData* d,
       if (!has_filter && !geomCollidable(m, geom)) {
         continue;
       }
-      mjtNum margin = override_margin ? override_margin
-                                      : m->geom_margin[geom] + m->geom_gap[geom];
+      mjtNum margin = is_override ? override_margin : m->geom_margin[geom];
+      margin = mju_max(0, margin + m->geom_gap[geom]);
 
       const mjtNum* aabb = m->geom_aabb + 6*geom;
       const mjtNum* size = m->geom_aabb + 6*geom + 3;
@@ -2301,8 +2299,8 @@ static void makeAAMM(const mjModel* m, const mjData* d,
     }
 
     // correct for flex radius and margin
-    mjtNum margin = override_margin ? override_margin
-                                    : m->flex_margin[f] + m->flex_gap[f];
+    mjtNum margin = is_override ? override_margin : m->flex_margin[f];
+    margin = mju_max(0, margin + m->flex_gap[f]);
     mjtNum box[2];
     mjtNum pad = mj_rodBoxSize(m, f, box) ? mju_max(m->flex_radius[f], mju_norm(box, 2))
                                           : m->flex_radius[f];
@@ -2519,6 +2517,21 @@ static inline void sapFinishOrdered(mjPacked32* pair, int start, int end, int id
 }
 
 
+// swap-remove expired entry idx from mj_SAP active interval arrays
+static inline void sapSwapRemove(float* act_xmax, mjtNum* act_ymin, mjtNum* act_ymax,
+                                 mjtNum* act_zmin, mjtNum* act_zmax, uint32_t* act_id,
+                                 int idx, int last) {
+  if (idx < last) {
+    act_xmax[idx] = act_xmax[last];
+    act_ymin[idx] = act_ymin[last];
+    act_ymax[idx] = act_ymax[last];
+    act_zmin[idx] = act_zmin[last];
+    act_zmax[idx] = act_zmax[last];
+    act_id[idx] = act_id[last];
+  }
+}
+
+
 // given list of axis-aligned bounding boxes in AAMM (min[3], max[3]) format,
 // return number of pairs that can collide, using sweep-and-prune along
 // specified x axis (0, 1 or 2). If active is non-NULL, pairs where neither
@@ -2621,14 +2634,7 @@ static int mj_SAP(mjData* d, const mjtNum* aamm, const mjtByte* active, int n, i
       if (exp_mask) {
         int k = j + mju_ctz64((uint64_t)exp_mask);
         cnt--;
-        if (k < cnt) {
-          act_xmax[k] = act_xmax[cnt];
-          act_ymin[k] = act_ymin[cnt];
-          act_ymax[k] = act_ymax[cnt];
-          act_zmin[k] = act_zmin[cnt];
-          act_zmax[k] = act_zmax[cnt];
-          act_id[k] = act_id[cnt];
-        }
+        sapSwapRemove(act_xmax, act_ymin, act_ymax, act_zmin, act_zmax, act_id, k, cnt);
         continue;
       }
 
@@ -2662,14 +2668,7 @@ static int mj_SAP(mjData* d, const mjtNum* aamm, const mjtByte* active, int n, i
     while (j < cnt) {
       if (act_xmax[j] < x2_min) {
         cnt--;
-        if (j < cnt) {
-          act_xmax[j] = act_xmax[cnt];
-          act_ymin[j] = act_ymin[cnt];
-          act_ymax[j] = act_ymax[cnt];
-          act_zmin[j] = act_zmin[cnt];
-          act_zmax[j] = act_zmax[cnt];
-          act_id[j] = act_id[cnt];
-        }
+        sapSwapRemove(act_xmax, act_ymin, act_ymax, act_zmin, act_zmax, act_id, j, cnt);
         continue;
       }
 
@@ -2712,6 +2711,21 @@ static int mj_SAP(mjData* d, const mjtNum* aamm, const mjtByte* active, int n, i
 }
 
 
+// run sweep-and-prune, erroring on invalid inputs and clamping with a warning on pair overflow
+static int runSAP(mjData* d, const mjtNum* aamm, const mjtByte* active, int n, int axis,
+                  int ordered, mjPacked32* pair, int maxpair) {
+  int npair = mj_SAP(d, aamm, active, n, axis, ordered, pair, maxpair);
+  if (npair < 0) {
+    mjERROR("SAP failed");
+  }
+  if (npair > maxpair) {
+    mj_warning(d, mjWARN_CONTACTFULL, maxpair);
+    npair = maxpair;
+  }
+  return npair;
+}
+
+
 // accumulator for shifted single-pass covariance (s[6]: 00, 01, 02, 11, 12, 22)
 typedef struct {
   mjtNum p0[3];   // shift origin (first point)
@@ -2725,7 +2739,7 @@ typedef struct {
 static inline void addShiftedCov(mjCovAccum* acc, const mjtNum p[3]) {
   // first point sets shift origin
   if (!acc->cnt) {
-    mji_copy3(acc->p0, p);
+    mju_copy3(acc->p0, p);
   }
 
   // accumulate shifted point
@@ -2817,7 +2831,7 @@ static int makeSAPFrame(const mjModel* m, const mjData* d, mjSAPFrame* sap_frame
   mjtNum dmax = mju_max(C[0], mju_max(C[3], C[5]));
   mjtNum off = mju_max(mju_abs(C[1]), mju_max(mju_abs(C[2]), mju_abs(C[4])));
   int best_axis = (C[0] >= C[3] && C[0] >= C[5]) ? 0 : (C[3] >= C[5] ? 1 : 2);
-  if (dmax <= mjMINVAL || off <= 0.1*dmax) {
+  if (dmax <= mjMINVAL || off <= (mjtNum)0.1*dmax) {
     initIdentitySAPFrame(sap_frame);
     return best_axis;
   }
@@ -2869,20 +2883,20 @@ static int makeSAPFrame(const mjModel* m, const mjData* d, mjSAPFrame* sap_frame
   mjtNum ax = mju_abs(e0[0]), ay = mju_abs(e0[1]), az = mju_abs(e0[2]);
   int min_axis = (ax <= ay && ax <= az) ? 0 : (ay <= az ? 1 : 2);
   u[min_axis] = 1;
-  mji_addToScl3(u, e0, -e0[min_axis]);
+  mju_addToScl3(u, e0, -e0[min_axis]);
   mju_normalize3(u);
 
   // power iteration on D for secondary axis e1
   mjtNum e1[3];
-  mji_copy3(e1, u);
+  mju_copy3(e1, u);
   for (int iter=0; iter < 2; iter++) {
     mulSym3Vec(e1, D, e1);
   }
 
   // re-orthogonalize e1 against e0
-  mji_addToScl3(e1, e0, -mju_dot3(e1, e0));
-  if (!(mju_normalize3(e1) >= 1e-6)) {
-    mji_copy3(e1, u);
+  mju_addToScl3(e1, e0, -mju_dot3(e1, e0));
+  if (!(mju_normalize3(e1) >= (mjtNum)1e-6)) {
+    mju_copy3(e1, u);
   }
 
   // complete right-handed orthonormal frame: e2 = e0 x e1
@@ -2890,9 +2904,9 @@ static int makeSAPFrame(const mjModel* m, const mjData* d, mjSAPFrame* sap_frame
   mji_cross(e2, e0, e1);
 
   // store frame rows and preloaded columns
-  mji_copy3(sap_frame->frame + 0, e0);
-  mji_copy3(sap_frame->frame + 3, e1);
-  mji_copy3(sap_frame->frame + 6, e2);
+  mju_copy3(sap_frame->frame + 0, e0);
+  mju_copy3(sap_frame->frame + 3, e1);
+  mju_copy3(sap_frame->frame + 6, e2);
   sap_frame->c0 = v4_set(e0[0], e1[0], e2[0], 0);
   sap_frame->c1 = v4_set(e0[1], e1[1], e2[1], 0);
   sap_frame->c2 = v4_set(e0[2], e1[2], e2[2], 0);
@@ -3125,14 +3139,7 @@ static int mj_broadphase(const mjModel* m, mjData* d, mjPacked32* bfpair, int ma
       int maxsappair = ncollide*(ncollide-1)/2;
       mjPacked32* sappair = mjSTACKALLOC(d, maxsappair, mjPacked32);
       const mjtByte* sap_active = (nactive < ncollide) ? active : NULL;
-      int nsappair = mj_SAP(d, aamm, sap_active, ncollide, sap_axis, 0, sappair, maxsappair);
-      if (nsappair < 0) {
-        mjERROR("SAP failed");
-      }
-      if (nsappair > maxsappair) {
-        mj_warning(d, mjWARN_CONTACTFULL, maxsappair);
-        nsappair = maxsappair;
-      }
+      int nsappair = runSAP(d, aamm, sap_active, ncollide, sap_axis, 0, sappair, maxsappair);
 
       // filter SAP pairs, convert to bodyflex pairs
       for (int i=0; i < nsappair; i++) {
@@ -3208,7 +3215,7 @@ static void mj_setContact(const mjModel* m, const mjData* d, mjContact* con,
   mju_makeFrame(con->frame);
 
   // compute relative surface velocity in contact frame: (tangent1, tangent2, spin)
-  mji_zero3(con->surfacevel);
+  mju_zero3(con->surfacevel);
   if (m->flg_surfacevel) {
     mjtNum svel[3] = {0, 0, 0}, sang[3] = {0, 0, 0};
     int active = 0;
@@ -3230,8 +3237,8 @@ static void mj_setContact(const mjModel* m, const mjData* d, mjContact* con,
       mjtNum sgn = side ? 1 : -1;
       mjtNum vw[3], ww[3];
       mj_geomSurfaceVelocity(m, d, g, con->pos, vw, ww);
-      mji_addToScl3(svel, vw, sgn);
-      mji_addToScl3(sang, ww, sgn);
+      mju_addToScl3(svel, vw, sgn);
+      mju_addToScl3(sang, ww, sgn);
     }
     if (active) {
       con->surfacevel[0] = mju_dot3(con->frame + 3, svel);
@@ -3274,10 +3281,7 @@ static inline int pairMaxContact(const mjModel* m, const mjcPair* pair) {
       if (pair->geom_geom.sub_g1 >= 0 || pair->geom_geom.sub_g2 >= 0) {
         return mjc_maxContacts(m, m->geom_type[g1], m->geom_type[g2]);
       }
-      int ipair = pair->geom_geom.ipair;
-      mjtNum margin = getMargin(m, g1, g2, ipair);
-      mjtNum gap = getGap(m, g1, g2, ipair);
-      return mj_maxContact(m, g1, g2, margin + gap > 0);
+      return mj_maxContact(m, g1, g2, /*has_margin=*/0);
     }
 
     case mjCPAIR_GEOM_FLEX: {
@@ -3485,12 +3489,12 @@ static void collisionTask(const mjModel* m, mjData* d, void* arg, int thread_id,
         int e1 = pair[i].elem_elem.e1;
         int f2 = pair[i].elem_elem.f2;
         int e2 = pair[i].elem_elem.e2;
-        mjtNum margin = mj_assignMargin(m, m->flex_margin[f1] + m->flex_margin[f2]);
-        mjtNum gap = m->flex_gap[f1] + m->flex_gap[f2];
-        if (f1 == f2) {
-          margin = 0;
+        mjtNum margin = 0;
+        if (f1 != f2) {
+          margin = mj_assignMargin(m, m->flex_margin[f1] + m->flex_margin[f2]) +
+                   m->flex_gap[f1] + m->flex_gap[f2];
         }
-        ncon[i] = mjc_ElemElem(m, d, conbuffer + conpos, f1, e1, f2, e2, margin + gap);
+        ncon[i] = mjc_ElemElem(m, d, conbuffer + conpos, f1, e1, f2, e2, margin);
         break;
       }
 
@@ -3598,9 +3602,9 @@ static int addPairContacts(const mjModel* m, mjData* d, const mjPreContact* prec
 
   for (int i = 0; i < ncon; i++) {
     con[i].dist = precon[i].dist;
-    mji_copy3(con[i].pos, precon[i].pos);
-    mji_copy3(con[i].frame + 0, precon[i].normal);
-    mji_copy3(con[i].frame + 3, precon[i].tangent);
+    mju_copy3(con[i].pos, precon[i].pos);
+    mju_copy3(con[i].frame + 0, precon[i].normal);
+    mju_copy3(con[i].frame + 3, precon[i].tangent);
 
     con[i].geom[0] = g1;
     con[i].geom[1] = g2;
@@ -3863,14 +3867,7 @@ static void mj_collideFlexSAPPairs(const mjModel* m, mjData* d, mjcPairArena* ar
   // call SAP; hard limit on number of pairs to avoid out-of-memory
   int maxsappair = mjMIN(nactive*(nactive-1)/2, 1000000);
   mjPacked32* sappair = mjSTACKALLOC(d, maxsappair, mjPacked32);
-  int nsappair = mj_SAP(d, aamm, NULL, nactive, axis, 1, sappair, maxsappair);
-  if (nsappair < 0) {
-    mjERROR("SAP failed");
-  }
-  if (nsappair > maxsappair) {
-    mj_warning(d, mjWARN_CONTACTFULL, maxsappair);
-    nsappair = maxsappair;
-  }
+  int nsappair = runSAP(d, aamm, NULL, nactive, axis, 1, sappair, maxsappair);
 
   // push SAP pairs
   for (int i=0; i < nsappair; i++) {
@@ -3897,7 +3894,7 @@ static void mj_collideFlexCellPairs(const mjModel* m, mjData* d, mjcPairArena* a
   }
 
   mj_markStack(d);
-  int start_pair = (int)((d->parena - arena->parena) / sizeof(mjcPair));
+  int start_pair = arenaPairCount(d, arena);
 
   // compute cell range [lo, hi] once per vertex
   int* vert_lo = mjSTACKALLOC(d, 3*nvert, int);
@@ -4019,8 +4016,8 @@ static void mj_collideFlexCellPairs(const mjModel* m, mjData* d, mjcPairArena* a
 
   for (int s = 0; s < nnonempty; s++) {
     for (int k = 0; k < 3; k++) {
-      cell_aabb[6*s + k] = 0.5 * (cell_max[3*s + k] + cell_min[3*s + k]);
-      cell_aabb[6*s + 3 + k] = 0.5 * (cell_max[3*s + k] - cell_min[3*s + k]);
+      cell_aabb[6*s + k] = (cell_max[3*s + k] + cell_min[3*s + k])/2;
+      cell_aabb[6*s + 3 + k] = (cell_max[3*s + k] - cell_min[3*s + k])/2;
     }
   }
 
@@ -4090,12 +4087,10 @@ static void mj_collideFlexCellPairs(const mjModel* m, mjData* d, mjcPairArena* a
   }
 
   // sort pairs generated by this flex self-collision
-  int end_pair = (int)((d->parena - arena->parena) / sizeof(mjcPair));
+  int end_pair = arenaPairCount(d, arena);
   int n = end_pair - start_pair;
   if (n > 1) {
-    mjcPair* buf = mjSTACKALLOC(d, n, mjcPair);
-    mjcPair* pairs = (mjcPair*) ((char*) d->arena + arena->parena);
-    pairSort(pairs + start_pair, buf, n, (void*)m);
+    sortTreePairs(d, arena, start_pair, n);
   }
 
   mj_freeStack(d);

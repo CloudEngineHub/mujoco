@@ -241,9 +241,7 @@ struct Point {
   const double& operator[](size_t i) const { return p[i]; }
 
   bool operator==(const Point& other) const {
-    return std::abs(this->p[0] - other.p[0]) < kEpsilon &&
-           std::abs(this->p[1] - other.p[1]) < kEpsilon &&
-           std::abs(this->p[2] - other.p[2]) < kEpsilon;
+    return p[0] == other.p[0] && p[1] == other.p[1] && p[2] == other.p[2];
   }
 };
 
@@ -270,10 +268,10 @@ struct OctNode {
   int parent_index = -1;  // index of the parent node
   int child_slot   = -1;  // slot of the child node in the parent node
 
-  std::array<int, 8>    child  = {-1};  // children nodes
-  std::array<int, 8>    vertid = {-1};  // vertex id's
-  std::array<double, 6> aamm   = {0};   // bounding box
-  std::array<double, 8> coeff  = {0};   // interpolation coefficients
+  std::array<int, 8>    child  = {-1, -1, -1, -1, -1, -1, -1, -1};  // children nodes
+  std::array<int, 8>    vertid = {-1, -1, -1, -1, -1, -1, -1, -1};  // vertex id's
+  std::array<double, 6> aamm   = {0};                               // bounding box
+  std::array<double, 8> coeff  = {0};                               // interpolation coefficients
 };
 
 struct OctreeTask {
@@ -1331,14 +1329,9 @@ class mjCFlex : public mjCFlex_, private mjsFlex {
   std::vector<double> ComputeUnrotatedNodePositions(const std::vector<double>& nodexpos,
                                                     double* R0_out = nullptr) const;
 
-  // stiffness and FCM geometry caching
-  std::string ComputeStiffnessCacheKey(const std::vector<double>& nodexpos_local) const;
-  bool        LoadCachedStiffness(const std::vector<double>& nodexpos_local);
-  void        CacheStiffness(const std::vector<double>& nodexpos_local);
-  std::string ComputeFcmCacheKey(
-      const double* vpos, const int* elems, int ne, int fdim, const double minmax[6]) const;
-  bool LoadCachedFcmGeometry(const std::string& key);
-  void CacheFcmGeometry(const std::string& key);
+  // stiffness caching
+  bool LoadCachedStiffness(const std::vector<double>& nodexpos_local);
+  void CacheStiffness(const std::vector<double>& nodexpos_local);
 };
 
 
@@ -1436,7 +1429,6 @@ class mjCMesh : public mjCMesh_, private mjsMesh {
   // make a mesh of a predefined shape
   void MakeHemisphere(int res, bool make_faces, bool make_cap);
   void MakeSphere(int subdiv, bool make_faces);
-  void MakeTorus(int res, double radius);
   void MakeSupertorus(int res, double radius, double s, double t);
   void MakeSupersphere(int res, double e, double n);
   void MakeWedge(int resolution[2], double fov[2], double gamma);
@@ -1611,8 +1603,8 @@ class mjCMesh : public mjCMesh_, private mjsMesh {
   int* GraphFaces() const { return graph_ + 2 + 3 * (graph_[0] + graph_[1]); }
 
   // mesh data to be copied into mjModel
-  double* center_;  // face circumcenter data (3*nface)
-  int*    graph_;   // convex graph data
+  double* center_ = nullptr;  // face circumcenter data (3*nface)
+  int*    graph_  = nullptr;  // convex graph data
 
   // mesh data for collision detection
   std::vector<std::vector<int>> polygons_;         // polygons of the mesh

@@ -27,6 +27,7 @@
 #include <mujoco/mjtype.h>
 #include "engine/engine_array_safety.h"
 #include "engine/engine_crossplatform.h"
+#include "engine/engine_inline.h"
 #include "engine/engine_util_blas.h"
 #include "engine/engine_util_errmem.h"
 #include "engine/engine_util_spatial.h"
@@ -77,8 +78,8 @@ static mjtNum length_circle(const mjtNum* p0, const mjtNum* p1, int ind, mjtNum 
   mjtNum angle = mju_atan2(mju_abs(cross), dot2(p0, p1));
 
   // flip if necessary
-  if (angle > 1e-6 && ((cross > 0 && ind) || (cross < 0 && !ind))) {
-    angle = 2*mjPI - angle;
+  if (angle > (mjtNum)1e-6 && ((cross > 0 && ind) || (cross < 0 && !ind))) {
+    angle = 2*(mjtNum)mjPI - angle;
   }
 
   return radius*angle;
@@ -143,7 +144,7 @@ static inline int wrap_side_winding(mjtNum* wside, const mjtNum end[4],
     }
     *wside = mju_atan2(y1, x1) + mju_atan2(y2, x2);
     if ((!ok || (diff < 6 && diff > -7)) &&
-        mju_abs(*wside - mju_atan2(y3, x3)) < mjPI) {
+        mju_abs(*wside - mju_atan2(y3, x3)) < (mjtNum)mjPI) {
       return 0;
     }
     return 1;
@@ -296,8 +297,8 @@ static mjtNum wrap_inside(mjtNum pnt[4], const mjtNum end[4], mjtNum radius) {
   }
 
   // prepare default in case of numerical failure: average
-  pnt[0] = 0.5*(end[0] + end[2]);
-  pnt[1] = 0.5*(end[1] + end[3]);
+  pnt[0] = (end[0] + end[2])/2;
+  pnt[1] = (end[1] + end[3])/2;
   mju_normalize(pnt, 2);
   mju_scl(pnt, pnt, radius, 2);
   pnt[2] = pnt[0];
@@ -666,7 +667,7 @@ static int chain_check(const WrapChain* c, int k, int i, const mjtNum ti[2],
     return 0;
   }
   mjtNum w = sweep(ck, c->poly+2*i, ti) + sweep(ck, ti, tj) + sweep(ck, tj, c->poly+2*j);
-  return mju_abs(w - chain_winding(c, k, i, j)) < mjPI;
+  return mju_abs(w - chain_winding(c, k, i, j)) < (mjtNum)mjPI;
 }
 
 
@@ -1151,8 +1152,8 @@ void mju_camPixelRay(mjtNum origin[3], mjtNum direction[3],
                      int col, int row, mjtNum fx, mjtNum fy, mjtNum cx, mjtNum cy,
                      int projection, mjtNum ortho_extent) {
   // pixel center (row 0 = top of image)
-  mjtNum px = col + 0.5 - cx;
-  mjtNum py = row + 0.5 - cy;
+  mjtNum px = (mjtNum)col + 0.5f - cx;
+  mjtNum py = (mjtNum)row + 0.5f - cy;
 
   if (projection == mjPROJ_PERSPECTIVE) {
     // origin is camera position
@@ -1625,21 +1626,21 @@ void mju_flexFaceNormal2D(mjtNum normal[3], mjtNum t1[3], mjtNum t2[3],
 mjtNum mju_muscleGainLength(mjtNum length, mjtNum lmin, mjtNum lmax) {
   if (lmin <= length && length <= lmax) {
     // mid-ranges (maximum is at 1.0)
-    mjtNum a = 0.5*(lmin+1);
-    mjtNum b = 0.5*(1+lmax);
+    mjtNum a = (lmin+1)/2;
+    mjtNum b = (1+lmax)/2;
 
     if (length <= a) {
       mjtNum x = (length-lmin) / mjMAX(mjMINVAL, a-lmin);
-      return 0.5*x*x;
+      return x*x/2;
     } else if (length <= 1) {
       mjtNum x = (1-length) / mjMAX(mjMINVAL, 1-a);
-      return 1 - 0.5*x*x;
+      return 1 - x*x/2;
     } else if (length <= b) {
       mjtNum x = (length-1) / mjMAX(mjMINVAL, b-1);
-      return 1 - 0.5*x*x;
+      return 1 - x*x/2;
     } else {
       mjtNum x = (lmax-length) / mjMAX(mjMINVAL, lmax-b);
-      return 0.5*x*x;
+      return x*x/2;
     }
   }
 
@@ -1714,15 +1715,15 @@ mjtNum mju_muscleBias(mjtNum len, const mjtNum lengthrange[2],
   mjtNum L = range[0] + (len-lengthrange[0]) / mjMAX(mjMINVAL, L0);
 
   // half-quadratic to (L0+lmax)/2, linear beyond
-  mjtNum b = 0.5*(1+lmax);
+  mjtNum b = (1+lmax)/2;
   if (L <= 1) {
     return 0;
   } else if (L <= b) {
     mjtNum x = (L-1) / mjMAX(mjMINVAL, b-1);
-    return -force*fpmax*0.5*x*x;
+    return -force*fpmax*x*x/2;
   } else {
     mjtNum x = (L-b) / mjMAX(mjMINVAL, b-1);
-    return -force*fpmax*(0.5 + x);
+    return -force*fpmax*(0.5f + x);
   }
 }
 
@@ -1740,7 +1741,7 @@ mjtNum mju_muscleDynamicsTimescale(mjtNum dctrl, mjtNum tau_act, mjtNum tau_deac
   // smooth switching
   else {
     // scale by width, center around 0.5 midpoint, rescale to bounds
-    tau = tau_deact + (tau_act-tau_deact)*mju_sigmoid(dctrl/smoothing_width + 0.5);
+    tau = tau_deact + (tau_act-tau_deact)*mju_sigmoid(dctrl/smoothing_width + 0.5f);
   }
   return tau;
 }
@@ -1755,10 +1756,10 @@ mjtNum mju_muscleDynamics(mjtNum ctrl, mjtNum act, const mjtNum prm[3]) {
   mjtNum actclamp = mju_clip(act, 0, 1);
 
   // compute timescales as in Millard et al. (2013) https://doi.org/10.1115/1.4023390
-  mjtNum tau_act = prm[0] * (0.5 + 1.5*actclamp);    // activation timescale
-  mjtNum tau_deact = prm[1] / (0.5 + 1.5*actclamp);  // deactivation timescale
-  mjtNum smoothing_width = prm[2];                   // width of smoothing sigmoid
-  mjtNum dctrl = ctrlclamp - act;                    // excess excitation
+  mjtNum tau_act = prm[0] * (0.5f + 1.5f*actclamp);    // activation timescale
+  mjtNum tau_deact = prm[1] / (0.5f + 1.5f*actclamp);  // deactivation timescale
+  mjtNum smoothing_width = prm[2];                     // width of smoothing sigmoid
+  mjtNum dctrl = ctrlclamp - act;                      // excess excitation
 
   mjtNum tau = mju_muscleDynamicsTimescale(dctrl, tau_act, tau_deact, smoothing_width);
 
@@ -1821,10 +1822,10 @@ size_t mju_encodeBase64(char* buf, const uint8_t* data, size_t ndata) {
   static const char *table =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-  int i = 0, j = 0;
+  size_t i = 0, j = 0;
 
   // loop over 24 bit chunks
-  while (i + 3 <= ndata) {
+  while (ndata - i >= 3) {
     // take next 24 bit chunk (3 bytes)
     uint32_t byte_1 = data[i++];
     uint32_t byte_2 = data[i++];
@@ -1841,7 +1842,7 @@ size_t mju_encodeBase64(char* buf, const uint8_t* data, size_t ndata) {
   }
 
   // one byte left
-  if (i + 1 == ndata) {
+  if (ndata - i == 1) {
     uint32_t byte_1 = data[i];
     uint32_t k = byte_1 << 16;
     buf[j++] = table[(k >> 18) & 63];
@@ -1851,7 +1852,7 @@ size_t mju_encodeBase64(char* buf, const uint8_t* data, size_t ndata) {
   }
 
   // two bytes left
-  if (i + 2 == ndata) {
+  if (ndata - i == 2) {
     uint32_t byte_1 = data[i++];
     uint32_t byte_2 = data[i];
 
@@ -1876,7 +1877,7 @@ size_t mju_isValidBase64(const char* s) {
 
   // validate chars
   for (; s[i] && s[i] != '='; i++) {
-    if (!isalnum(s[i]) && s[i] != '/' && s[i] != '+') {
+    if (!isalnum((unsigned char) s[i]) && s[i] != '/' && s[i] != '+') {
       return 0;
     }
   }
@@ -1893,7 +1894,7 @@ size_t mju_isValidBase64(const char* s) {
   }
 
   // strlen(s) must be a multiple of 4
-  int len = i + pad;
+  size_t len = i + pad;
   return len % 4 ? 0 : 3 * (len / 4) - pad;
 }
 
@@ -2172,8 +2173,8 @@ void mju_encodePyramid(mjtNum* pyramid, const mjtNum* force, const mjtNum* mu, i
   //  pyramid0_i - pyramid1_i = force_tangent_i/mu_i = b
   for (int i=0; i < dim-1; i++) {
     b = mju_min(a, force[i+1]/mu[i]);
-    pyramid[2*i] = 0.5*(a+b);
-    pyramid[2*i+1] = 0.5*(a-b);
+    pyramid[2*i] = (a+b)/2;
+    pyramid[2*i+1] = (a-b)/2;
   }
 }
 
@@ -2305,7 +2306,7 @@ mjtNum mju_clip(mjtNum x, mjtNum min, mjtNum max) {
 
 // sign function
 mjtNum mju_sign(mjtNum x) {
-  return (x > 0.0) - (x < 0.0);
+  return (x > 0) - (x < 0);
 }
 
 
@@ -2318,202 +2319,60 @@ int mju_round(mjtNum x) {
 }
 
 
+// mapping between object type ids and names
+static const struct {
+  mjtObj type;
+  const char* name;
+} kObjTypes[] = {
+  {mjOBJ_BODY,     "body"},
+  {mjOBJ_XBODY,    "xbody"},
+  {mjOBJ_JOINT,    "joint"},
+  {mjOBJ_DOF,      "dof"},
+  {mjOBJ_GEOM,     "geom"},
+  {mjOBJ_SITE,     "site"},
+  {mjOBJ_CAMERA,   "camera"},
+  {mjOBJ_LIGHT,    "light"},
+  {mjOBJ_FLEX,     "flex"},
+  {mjOBJ_MESH,     "mesh"},
+  {mjOBJ_SKIN,     "skin"},
+  {mjOBJ_HFIELD,   "hfield"},
+  {mjOBJ_TEXTURE,  "texture"},
+  {mjOBJ_MATERIAL, "material"},
+  {mjOBJ_PAIR,     "pair"},
+  {mjOBJ_EXCLUDE,  "exclude"},
+  {mjOBJ_EQUALITY, "equality"},
+  {mjOBJ_TENDON,   "tendon"},
+  {mjOBJ_ACTUATOR, "actuator"},
+  {mjOBJ_SENSOR,   "sensor"},
+  {mjOBJ_NUMERIC,  "numeric"},
+  {mjOBJ_TEXT,     "text"},
+  {mjOBJ_TUPLE,    "tuple"},
+  {mjOBJ_KEY,      "key"},
+  {mjOBJ_PLUGIN,   "plugin"},
+  {mjOBJ_FRAME,    "frame"},
+};
+static const int kNumObjTypes = (int) (sizeof(kObjTypes) / sizeof(kObjTypes[0]));
+
+
 // convert type id to type name
 const char* mju_type2Str(int type) {
-  switch ((mjtObj) type) {
-  case mjOBJ_BODY:
-    return "body";
-
-  case mjOBJ_XBODY:
-    return "xbody";
-
-  case mjOBJ_JOINT:
-    return "joint";
-
-  case mjOBJ_DOF:
-    return "dof";
-
-  case mjOBJ_GEOM:
-    return "geom";
-
-  case mjOBJ_SITE:
-    return "site";
-
-  case mjOBJ_CAMERA:
-    return "camera";
-
-  case mjOBJ_LIGHT:
-    return "light";
-
-  case mjOBJ_FLEX:
-    return "flex";
-
-  case mjOBJ_MESH:
-    return "mesh";
-
-  case mjOBJ_SKIN:
-    return "skin";
-
-  case mjOBJ_HFIELD:
-    return "hfield";
-
-  case mjOBJ_TEXTURE:
-    return "texture";
-
-  case mjOBJ_MATERIAL:
-    return "material";
-
-  case mjOBJ_PAIR:
-    return "pair";
-
-  case mjOBJ_EXCLUDE:
-    return "exclude";
-
-  case mjOBJ_EQUALITY:
-    return "equality";
-
-  case mjOBJ_TENDON:
-    return "tendon";
-
-  case mjOBJ_ACTUATOR:
-    return "actuator";
-
-  case mjOBJ_SENSOR:
-    return "sensor";
-
-  case mjOBJ_NUMERIC:
-    return "numeric";
-
-  case mjOBJ_TEXT:
-    return "text";
-
-  case mjOBJ_TUPLE:
-    return "tuple";
-
-  case mjOBJ_KEY:
-    return "key";
-
-  case mjOBJ_PLUGIN:
-    return "plugin";
-
-  case mjOBJ_FRAME:
-    return "frame";
-
-  default:
-    return 0;
+  for (int i=0; i < kNumObjTypes; i++) {
+    if ((int) kObjTypes[i].type == type) {
+      return kObjTypes[i].name;
+    }
   }
+  return 0;
 }
 
 
 // convert type name to type id
 int mju_str2Type(const char* str) {
-  if (!strcmp(str, "body")) {
-    return mjOBJ_BODY;
+  for (int i=0; i < kNumObjTypes; i++) {
+    if (!strcmp(str, kObjTypes[i].name)) {
+      return kObjTypes[i].type;
+    }
   }
-
-  else if (!strcmp(str, "xbody")) {
-    return mjOBJ_XBODY;
-  }
-
-  else if (!strcmp(str, "joint")) {
-    return mjOBJ_JOINT;
-  }
-
-  else if (!strcmp(str, "dof")) {
-    return mjOBJ_DOF;
-  }
-
-  else if (!strcmp(str, "geom")) {
-    return mjOBJ_GEOM;
-  }
-
-  else if (!strcmp(str, "site")) {
-    return mjOBJ_SITE;
-  }
-
-  else if (!strcmp(str, "camera")) {
-    return mjOBJ_CAMERA;
-  }
-
-  else if (!strcmp(str, "light")) {
-    return mjOBJ_LIGHT;
-  }
-
-  else if (!strcmp(str, "flex")) {
-    return mjOBJ_FLEX;
-  }
-
-  else if (!strcmp(str, "mesh")) {
-    return mjOBJ_MESH;
-  }
-
-  else if (!strcmp(str, "skin")) {
-    return mjOBJ_SKIN;
-  }
-
-  else if (!strcmp(str, "hfield")) {
-    return mjOBJ_HFIELD;
-  }
-
-  else if (!strcmp(str, "texture")) {
-    return mjOBJ_TEXTURE;
-  }
-
-  else if (!strcmp(str, "material")) {
-    return mjOBJ_MATERIAL;
-  }
-
-  else if (!strcmp(str, "pair")) {
-    return mjOBJ_PAIR;
-  }
-
-  else if (!strcmp(str, "exclude")) {
-    return mjOBJ_EXCLUDE;
-  }
-
-  else if (!strcmp(str, "equality")) {
-    return mjOBJ_EQUALITY;
-  }
-
-  else if (!strcmp(str, "tendon")) {
-    return mjOBJ_TENDON;
-  }
-
-  else if (!strcmp(str, "actuator")) {
-    return mjOBJ_ACTUATOR;
-  }
-
-  else if (!strcmp(str, "sensor")) {
-    return mjOBJ_SENSOR;
-  }
-
-  else if (!strcmp(str, "numeric")) {
-    return mjOBJ_NUMERIC;
-  }
-
-  else if (!strcmp(str, "text")) {
-    return mjOBJ_TEXT;
-  }
-
-  else if (!strcmp(str, "tuple")) {
-    return mjOBJ_TUPLE;
-  }
-
-  else if (!strcmp(str, "key")) {
-    return mjOBJ_KEY;
-  }
-
-  else if (!strcmp(str, "plugin")) {
-    return mjOBJ_PLUGIN;
-  }
-
-  else if (!strcmp(str, "frame")) {
-    return mjOBJ_FRAME;
-  }
-
-  else {
-    return mjOBJ_UNKNOWN;
-  }
+  return mjOBJ_UNKNOWN;
 }
 
 
@@ -2551,7 +2410,7 @@ const char* mju_warningText(int warning, size_t info) {
 
   case mjWARN_CONTACTFULL:
     mjSNPRINTF(str,
-               "Too many contacts. The arena memory is full, increase arena memory allocation."
+               "Too many contacts. The arena memory is full, increase arena memory allocation. "
                "(ncon = %zu)", info);
     break;
 
@@ -2633,16 +2492,16 @@ void mju_fillInt(int* res, int val, int n) {
 
 // standard normal random number generator (optional second number)
 mjtNum mju_standardNormal(mjtNum* num2) {
-  const mjtNum scale = 2.0/((mjtNum)RAND_MAX);
+  const mjtNum scale = 2/((mjtNum)RAND_MAX);
   mjtNum x1, x2, w;
 
   do {
-    x1 = scale * (mjtNum)rand() - 1.0;
-    x2 = scale * (mjtNum)rand() - 1.0;
+    x1 = scale * (mjtNum)rand() - 1;
+    x2 = scale * (mjtNum)rand() - 1;
     w = x1 * x1 + x2 * x2;
-  } while (w >= 1.0 || w == 0);
+  } while (w >= 1 || w == 0);
 
-  w = mju_sqrt((-2.0 * mju_log(w)) / w);
+  w = mju_sqrt((-2 * mju_log(w)) / w);
   if (num2) {
     *num2 = x2 * w;
   }
@@ -2730,93 +2589,6 @@ void mju_gatherInt(int* restrict res, const int* restrict vec, const int* restri
 void mju_scatterInt(int* restrict res, const int* restrict vec, const int* restrict ind, int n) {
   for (int i=0; i < n; i++) {
     res[ind[i]] = vec[i];
-  }
-}
-
-
-// build gather indices mapping src to res, assumes pattern(res) \subseteq pattern(src)
-void mju_sparseMap(int* map, int nr,
-                   const int* res_rowadr, const int* res_rownnz, const int* res_colind,
-                   const int* src_rowadr, const int* src_rownnz, const int* src_colind) {
-  for (int i = 0; i < nr; i++) {
-    int res_cursor = res_rowadr[i];
-    int res_end    = res_cursor + res_rownnz[i];
-    int src_cursor = src_rowadr[i];
-    int src_end    = src_cursor + src_rownnz[i];
-
-    while (res_cursor < res_end) {
-      int res_col = res_colind[res_cursor];
-      while (src_cursor < src_end && src_colind[src_cursor] < res_col) {
-        src_cursor++;
-      }
-
-      // found match, set index and advance cursors
-      map[res_cursor++] = src_cursor++;
-    }
-  }
-}
-
-
-// build masked-gather map to copy a lower-triangular src into symmetric res
-//  `cursor` is a preallocated buffer of size `nr`
-void mju_lower2SymMap(int* map, int nr,
-                      const int* res_rowadr, const int* res_rownnz, const int* res_colind,
-                      const int* src_rowadr, const int* src_rownnz, const int* src_colind,
-                      int* cursor) {
-  if (!nr) return;
-
-  // default all map entries to "no source"
-  int nnz = res_rowadr[nr-1] + res_rownnz[nr-1];
-  mju_fillInt(map, -1, nnz);
-
-  // initialize per-row cursor
-  for (int i = 0; i < nr; i++) {
-    cursor[i] = res_rowadr[i];
-  }
-
-  // sweep src rows; for each lower (i,j) set res(i,j) and res(j,i)
-  for (int i = 0; i < nr; i++) {
-    int src_start = src_rowadr[i];
-    int src_end   = src_start + src_rownnz[i];
-
-    // sweep src row
-    for (int k = src_start; k < src_end; k++) {
-      int j = src_colind[k];
-      if (j > i) break;  // use only lower triangle of src
-
-      // --- lower triangle: res(i, j)
-      int res_start = res_rowadr[i];
-      int res_end   = res_start + res_rownnz[i];
-      int c         = cursor[i];
-
-      // increment c until there is a match
-      while (c < res_end && res_colind[c] < j) c++;
-
-      // found match, set index, advance and save cursor
-      if (c < res_end && res_colind[c] == j) {
-        map[c] = k;
-        c++;
-      }
-      cursor[i] = c;
-
-
-      // --- upper mirror: res(j, i)
-      if (j != i) {
-        res_start = res_rowadr[j];
-        res_end   = res_start + res_rownnz[j];
-        c         = cursor[j];
-
-        // increment c until there is a match
-        while (c < res_end && res_colind[c] < i) c++;
-
-        // found match, set index and advance and save cursor
-        if (c < res_end && res_colind[c] == i) {
-          map[c] = k;
-          c++;
-        }
-        cursor[j] = c;
-      }
-    }
   }
 }
 
@@ -2913,7 +2685,7 @@ mjtNum mjd_xPolyForce(mjtNum linear, const mjtNum* poly, mjtNum x, int n, int fl
 // potential energy: integral from 0 to x of mju_polyForce(t) * t dt
 mjtNum mju_polyPotential(mjtNum linear, const mjtNum* poly, mjtNum x, int n, int flg_odd) {
   x = flg_odd ? mju_abs(x) : x;
-  mjtNum res = 0.5 * linear * (x * x);
+  mjtNum res = linear * (x * x)/2;
 
   mjtNum xpow = x;
   for (int i=0; i < n; i++) {
@@ -2938,4 +2710,151 @@ mjtNum mju_sigmoid(mjtNum x) {
   // sigmoid: f(x) = 6*x^5 - 15*x^4 + 10*x^3
   // solution of f(0) = f'(0) = f''(0) = 0, f(1) = 1, f'(1) = f''(1) = 0
   return x*x*x * (3*x * (2*x - 5) + 10);
+}
+
+
+// compute the barycentric weights w of the closest point on triangle ABC to p
+void mjc_triWeights(mjtNum w[3], const mjtNum p[3], const mjtNum a[3], const mjtNum b[3],
+                    const mjtNum c[3]) {
+  // compute barycentric coordinates via Voronoi regions (See Ericson 5.1.5)
+  mjtNum ab[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+  mjtNum ac[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+  mjtNum ap[3] = {p[0] - a[0], p[1] - a[1], p[2] - a[2]};
+  mjtNum bp[3] = {p[0] - b[0], p[1] - b[1], p[2] - b[2]};
+  mjtNum cp[3] = {p[0] - c[0], p[1] - c[1], p[2] - c[2]};
+
+  mjtNum dot1 = mju_dot3(ab, ap);
+  mjtNum dot2 = mju_dot3(ac, ap);
+  mjtNum dot3 = mju_dot3(ab, bp);
+  mjtNum dot4 = mju_dot3(ac, bp);
+  mjtNum dot5 = mju_dot3(ab, cp);
+  mjtNum dot6 = mju_dot3(ac, cp);
+
+  // vertex region outside A
+  if (dot1 <= 0 && dot2 <= 0) {
+    w[0] = 1, w[1] = 0, w[2] = 0;
+    return;
+  }
+
+  // vertex region outside B
+  if (dot3 >= 0 && dot4 <= dot3) {
+    w[0] = 0, w[1] = 1, w[2] = 0;
+    return;
+  }
+
+  // vertex region outside C
+  if (dot6 >= 0 && dot5 <= dot6) {
+    w[0] = 0, w[1] = 0, w[2] = 1;
+    return;
+  }
+
+  // signed areas of PBC, PCA, PAB scaled by 4*area(ABC)
+  mjtNum va = dot3 * dot6 - dot5 * dot4;
+  mjtNum vb = dot5 * dot2 - dot1 * dot6;
+  mjtNum vc = dot1 * dot4 - dot3 * dot2;
+
+  // edge region AB
+  if (vc <= 0 && dot1 >= 0 && dot3 <= 0 && dot1 > dot3) {
+    mjtNum t = dot1 / (dot1 - dot3);
+    w[0] = 1 - t,  w[1] = t, w[2] = 0;
+    return;
+  }
+
+  // edge region AC
+  if (vb <= 0 && dot2 >= 0 && dot6 <= 0 && dot2 > dot6) {
+    mjtNum t = dot2 / (dot2 - dot6);
+    w[0] = 1 - t, w[1] = 0, w[2] = t;
+    return;
+  }
+
+  // edge region BC
+  mjtNum d43 = dot4 - dot3, d56 = dot5 - dot6;
+  if (va <= 0 && d43 >= 0 && d56 >= 0 && d43 + d56 > 0) {
+    mjtNum t = d43 / (d43 + d56);
+    w[0] = 0, w[1] = 1 - t, w[2] = t;
+    return;
+  }
+
+  // face region ABC
+  mjtNum denom = va + vb + vc;
+  if (denom <= 0) {
+    w[0] = 1, w[1] = 0, w[2] = 0;
+    return;
+  }
+  mjtNum d = 1 / denom, t = vb * d, u = vc * d;
+  w[0] = 1 - t - u, w[1] = t, w[2] = u;
+}
+
+
+// clamp t to [0, 1] and recompute s on segment AB (s0 at t=0, s1 at t=1)
+static inline void clampSeg(mjtNum w[2], mjtNum s, mjtNum t, mjtNum s0, mjtNum s1) {
+  if (t < 0) {
+    w[0] = mju_clip(s0, 0, 1), w[1] = 0;
+  } else if (t > 1) {
+    w[0] = mju_clip(s1, 0, 1), w[1] = 1;
+  } else {
+    w[0] = s, w[1] = t;
+  }
+}
+
+
+// compute the barycentric weights w = {s1, t1, s2, t2} in [0, 1] of the closest points
+// A + s*(B - A) on segment AB and C + t*(D - C) on segment CD;
+// return the number of closest point pairs (1, or 2 if parallel)
+int mjc_segWeights(mjtNum w[4], const mjtNum a[3], const mjtNum b[3], const mjtNum c[3],
+                   const mjtNum d[3]) {
+  const mjtNum sin2 = 1e-8;  // sin^2(0.006 deg) cutoff for parallel segments
+
+  // compute barycentric coordinates via Voronoi regions (See Ericson 5.1.9)
+  mjtNum ab[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+  mjtNum cd[3] = {d[0] - c[0], d[1] - c[1], d[2] - c[2]};
+  mjtNum ca[3] = {a[0] - c[0], a[1] - c[1], a[2] - c[2]};
+
+  mjtNum dot1 = mju_dot3(ab, ab);
+  mjtNum dot2 = mju_dot3(cd, cd);
+  mjtNum dot3 = mju_dot3(cd, ca);
+  mjtNum dot4 = mju_dot3(ab, ca);
+  mjtNum dot5 = mju_dot3(ab, cd);
+
+  // both segments degenerate into points
+  if (dot1 <= mjMINVAL && dot2 <= mjMINVAL) {
+    w[0] = 0, w[1] = 0;
+    return 1;
+  }
+
+  // first segment degenerates into a point
+  if (dot1 <= mjMINVAL) {
+    w[0] = 0, w[1] = mju_clip(dot3 / dot2, 0, 1);
+    return 1;
+  }
+
+  // second segment degenerates into a point
+  if (dot2 <= mjMINVAL) {
+    w[0] = mju_clip(-dot4 / dot1, 0, 1), w[1] = 0;
+    return 1;
+  }
+
+  // projections of C (t=0) and D (t=1) onto AB
+  mjtNum s0 = -dot4 / dot1;
+  mjtNum s1 = (dot5 - dot4) / dot1;
+
+  // compute determinant via Lagrange's identity to avoid cancellation for parallel segments
+  mjtNum cross[3];
+  mji_cross(cross, ab, cd);
+  mjtNum det = mju_dot3(cross, cross);
+
+  // segments are considered non-parallel
+  if (det > sin2 * dot1 * dot2) {
+    // compute s via Binet-Cauchy identity to avoid cancellation for near-parallel segments
+    mjtNum cross_ca[3];
+    mji_cross(cross_ca, cd, ca);
+    mjtNum s = mju_clip(mju_dot3(cross, cross_ca) / det, 0, 1);
+    clampSeg(w, s, (dot5 * s + dot3) / dot2, s0, s1);
+    return 1;
+  }
+
+  // segments are close to parallel (compute closest points on both segments)
+  clampSeg(w, 0, dot3 / dot2, s0, s1);
+  clampSeg(w + 2, 1, (dot5 + dot3) / dot2, s0, s1);
+  return 2;
 }

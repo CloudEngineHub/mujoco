@@ -17,6 +17,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <mujoco/mjexport.h>
 #include <mujoco/mjmacro.h>
@@ -224,10 +225,10 @@ static inline void mju_flexFaceCenterTangents(mjtNum t1[3], mjtNum t2[3],
                                               const mjtNum* xpos_f, int order) {
   if (order == 1) {
     for (int c=0; c < 3; c++) {
-      t1[c] = ((-0.5*xpos_f[0+c] - 0.5*xpos_f[3+c]) +
-               0.5*xpos_f[6+c]) + 0.5*xpos_f[9+c];
-      t2[c] = ((-0.5*xpos_f[0+c] + 0.5*xpos_f[3+c]) -
-               0.5*xpos_f[6+c]) + 0.5*xpos_f[9+c];
+      t1[c] = ((-xpos_f[0+c]/2 - xpos_f[3+c]/2) +
+               xpos_f[6+c]/2) + xpos_f[9+c]/2;
+      t2[c] = ((-xpos_f[0+c]/2 + xpos_f[3+c]/2) -
+               xpos_f[6+c]/2) + xpos_f[9+c]/2;
     }
     return;
   }
@@ -245,17 +246,6 @@ static inline void mju_flexFaceCenterTangents(mjtNum t1[3], mjtNum t2[3],
       idx++;
     }
   }
-}
-
-
-// return 1 if the 3 translational cdof axes starting at dof da form the 3x3 identity matrix
-static inline int mju_cdofSlideIsEye(const mjtNum* cdof, int da) {
-  const mjtNum* c0 = cdof + 6*(da+0) + 3;
-  const mjtNum* c1 = cdof + 6*(da+1) + 3;
-  const mjtNum* c2 = cdof + 6*(da+2) + 3;
-  return c0[0] == 1 && c0[1] == 0 && c0[2] == 0 &&
-         c1[0] == 0 && c1[1] == 1 && c1[2] == 0 &&
-         c2[0] == 0 && c2[1] == 0 && c2[2] == 1;
 }
 //------------------------------ Base64 ------------------------------------------------------------
 
@@ -397,18 +387,6 @@ void mju_gatherInt(int* res, const int* vec, const int* ind, int n);
 // scatter integers
 void mju_scatterInt(int* res, const int* vec, const int* ind, int n);
 
-// build gather indices mapping src to res, assumes pattern(res) \subseteq pattern(src)
-MJAPI void mju_sparseMap(int* map, int nr,
-                         const int* res_rowadr, const int* res_rownnz, const int* res_colind,
-                         const int* src_rowadr, const int* src_rownnz, const int* src_colind);
-
-// build masked-gather map to copy a lower-triangular src into symmetric res
-//  `cursor` is a preallocated buffer of size `nr`
-MJAPI void mju_lower2SymMap(int* map, int nr,
-                            const int* res_rowadr, const int* res_rownnz, const int* res_colind,
-                            const int* src_rowadr, const int* src_rownnz, const int* src_colind,
-                            int* cursor);
-
 // insertion sort, increasing order
 MJAPI void mju_insertionSort(mjtNum* list, int n);
 
@@ -434,6 +412,79 @@ mjtNum mju_polyPotential(mjtNum linear, const mjtNum* poly, mjtNum x, int n, int
 
 // sigmoid function over 0<=x<=1 using quintic polynomial
 MJAPI mjtNum mju_sigmoid(mjtNum x);
+
+// compute the barycentric weights w of the closest point on triangle ABC to p
+void mjc_triWeights(mjtNum w[3], const mjtNum p[3], const mjtNum a[3], const mjtNum b[3],
+                    const mjtNum c[3]);
+
+// compute the barycentric weights w = {s1, t1, s2, t2} in [0, 1] of the closest points
+// A + s*(B - A) on segment AB and C + t*(D - C) on segment CD;
+// return the number of closest point pairs (1, or 2 if parallel)
+int mjc_segWeights(mjtNum w[4], const mjtNum a[3], const mjtNum b[3], const mjtNum c[3],
+                   const mjtNum d[3]);
+
+
+// return 1 if vec1==vec2, 0 otherwise
+static inline
+int mju_compare(const int* vec1, const int* vec2, int n) {
+  if (n <= 0) {
+    return 1;
+  }
+  return !memcmp(vec1, vec2, (size_t)n*sizeof(int));
+}
+
+
+// merge unique sorted integers, merge array must be large enough (not checked for)
+static inline
+int mj_mergeSorted(int* merge, const int* chain1, int n1, const int* chain2, int n2) {
+  // special case: one or both empty
+  if (n1 == 0) {
+    if (n2 == 0) {
+      return 0;
+    }
+    memcpy(merge, chain2, n2 * sizeof(int));
+    return n2;
+  } else if (n2 == 0) {
+    memcpy(merge, chain1, n1 * sizeof(int));
+    return n1;
+  }
+
+  // special case: identical pattern
+  if (n1 == n2 && mju_compare(chain1, chain2, n1)) {
+    memcpy(merge, chain1, n1 * sizeof(int));
+    return n1;
+  }
+
+  // merge while both chains are non-empty
+  int i = 0, j = 0, k = 0;
+  while (i < n1 && j < n2) {
+    int c1 = chain1[i];
+    int c2 = chain2[j];
+
+    if (c1 < c2) {
+      merge[k++] = c1;
+      i++;
+    } else if (c1 > c2) {
+      merge[k++] = c2;
+      j++;
+    } else {  // c1 == c2
+      merge[k++] = c1;
+      i++;
+      j++;
+    }
+  }
+
+  // copy remaining
+  if (i < n1) {
+    memcpy(merge + k, chain1 + i, (n1 - i)*sizeof(int));
+    k += n1 - i;
+  } else if (j < n2) {
+    memcpy(merge + k, chain2 + j, (n2 - j)*sizeof(int));
+    k += n2 - j;
+  }
+
+  return k;
+}
 
 #ifdef __cplusplus
 }

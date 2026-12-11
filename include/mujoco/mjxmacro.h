@@ -492,6 +492,8 @@
     X   ( int,     flex_selfcollide,      nflex,         1                    ) \
     X   ( int,     flex_activelayers,     nflex,         1                    ) \
     X   ( int,     flex_passive,          nflex,         1                    ) \
+    X   ( mjtNum,  flex_adhesion,         nflex,         1                    ) \
+    X   ( int,     flex_adhesionside,     nflex,         1                    ) \
     X   ( int,     flex_dim,              nflex,         1                    ) \
     X   ( int,     flex_matid,            nflexelem,     1                    ) \
     X   ( int,     flex_group,            nflex,         1                    ) \
@@ -1300,15 +1302,15 @@
 
 // scalar fields of mjData (threadlock is intentionally omitted)
 #define MJDATA_SCALAR                  \
-    X( size_t,    narena             ) \
-    X( size_t,    nbuffer            ) \
+    X( mjtSize,   narena             ) \
+    X( mjtSize,   nbuffer            ) \
     X( int,       nplugin            ) \
     X( size_t,    pstack             ) \
     X( size_t,    pbase              ) \
     X( size_t,    parena             ) \
     X( uintptr_t, threadpool         ) \
-    X( size_t,    maxuse_stack       ) \
-    X( size_t,    maxuse_arena       ) \
+    X( mjtSize,   maxuse_stack       ) \
+    X( mjtSize,   maxuse_arena       ) \
     X( int,       maxuse_con         ) \
     X( int,       maxuse_efc         ) \
     X( int,       ncon               ) \
