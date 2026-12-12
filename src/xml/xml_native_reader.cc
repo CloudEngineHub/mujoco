@@ -42,6 +42,7 @@
 #include "user/user_objects.h"
 #include "user/user_util.h"
 #include "xml/xml_base.h"
+#include "xml/xml_shortcut.h"
 #include "xml/xml_util.h"
 #include "tinyxml2.h"
 
@@ -364,7 +365,7 @@ void mjXReader::Size(XMLElement* section, mjSpec* s) {
     }();
 
     if (memory.has_value()) {
-      if (*memory / sizeof(mjtNum) > std::numeric_limits<std::size_t>::max()) {
+      if (*memory > static_cast<std::size_t>(std::numeric_limits<mjtSize>::max())) {
         throw mjXError(section, "%s", err_msg);
       }
       s->memory = *memory;
@@ -1506,7 +1507,7 @@ void mjXReader::Extension(XMLElement* section) {
           mjs_setString(p->info, ("line " + std::to_string(elem->GetLineNum())).c_str());
           ReadAttrTxt(child, "name", name, /* required = */ true);
           mjs_setString(p->name, name.c_str());
-          if (!p->name) { throw mjXError(child, "plugin instance must have a name"); }
+          if (p->name->empty()) { throw mjXError(child, "plugin instance must have a name"); }
           ReadPluginConfigs(child, p);
         }
         child = NextSiblingElement(child);
@@ -2654,9 +2655,7 @@ const mjsDefault* mjXReader::GetClass(XMLElement* section) {
   if (!ReadAttrTxt(section, "class", text)) { return nullptr; }
 
   const mjsDefault* def = mjs_findDefault(spec, text.c_str());
-  if (!def) {
-    throw mjXError(section, string("unknown default class name '" + text + "'").c_str());
-  }
+  if (!def) { throw mjXError(section, "unknown default class name '%s'", text.c_str()); }
   return def;
 }
 

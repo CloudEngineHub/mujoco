@@ -48,6 +48,12 @@ General
 - Removed Intel (``x86_64``) and ``universal2`` support from pre-built macOS releases and nightly Python dev wheels.
   Pre-built macOS binaries now target Apple Silicon (``arm64``) only, and the release disk image is renamed from
   ``mujoco-<version>-macos-universal2.dmg`` to ``mujoco-<version>-macos-arm64.dmg``.
+- Removed ``mujoco::libmujoco_simulate`` from the installed ``mujoco`` CMake package export so
+  ``find_package(mujoco)`` no longer requires ``libsimulate`` and ``include/simulate/`` to be present in the install
+  prefix, and fixed ``mujocoConfig.cmake`` to guard on ``mujoco::mujoco`` instead of ``mujoco``.
+- Decoupled standalone ``sample/`` and ``simulate/`` CMake builds from internal ``cmake/`` helpers and sibling
+  repository paths so they build out-of-tree using standard ``find_package`` and ``FetchContent``, and removed the
+  duplicated ``sample/cmake`` and ``simulate/cmake`` directories.
 
 Engine
 ^^^^^^
@@ -80,6 +86,11 @@ Engine
 - Added 4-wide SoA convex hull edge block fields to :ref:`mjModel` (``nmeshhullvert``, ``nmeshhullblk``,
   ``mesh_hullvertadr``, ``mesh_hullblk``, ``mesh_hulledge_vert``, ``mesh_hulledge_id``) for meshes with at least
   10 vertices.
+- Fixed SDF collision narrowphase issues: raised the pre-FPS candidate buffer above ``mjMAXCONPAIR`` with
+  scale-relative contact deduplication matching convex collisions, honored ``margin`` across SDF narrowphase paths,
+  and enabled 3D tetrahedral flexes against SDF geoms. In MuJoCo Warp, fixed mesh octree SDF shadowing, world-frame
+  ray mapping and hit normals in the non-octree ``ray_mesh`` fallback, contact midpoint shift sign, ``margin + gap``
+  AABB padding, and narrowphase launch-grid sizing.
 
 Compiler
 ^^^^^^^^
@@ -184,6 +195,13 @@ Studio
 ^^^^^^
 - Expanded the features of the Studio console UI to include widgets for text/topic filtering, line wrapping,
   auto-scroll control, warning/error navigation, and more.
+- Added ``messages.ReloadStatusEvent``, which tells Python plugins when a plugin module or the model file reloads, fails
+  to, or needs a restart, and ``ViewerHandle.request_stop`` to end the simulation loop from another thread. These are
+  for tools that run Studio in the background, such as the Studio sidecar of the Antigravity Robotics plugin, which
+  previously had to read log text and set a private field.
+- Saving the shown model file with hot reload on now keeps the simulation state instead of restarting when the state
+  layout is unchanged (edits to initial values still take effect while the simulation is at its initial state). The
+  Reload button and ``ViewerHandle.reload()`` still reset; pass ``keep_state=True`` to keep state from code.
 
 Python bindings
 ^^^^^^^^^^^^^^^
