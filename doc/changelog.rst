@@ -43,6 +43,15 @@ Upcoming Version (not yet released)
      :ref:`cellcount<body-flexcomp-cellcount>` (for example, doubling ``cellcount`` along each axis), and replace
      ``elastic2d="bend"`` + ``<edge equality="strain"/>`` with ``elastic2d="both"`` on interpolated shell flexes.
 
+   - Removed the experimental passive flex contact option (``<contact passive="true"/>``, ``mjsFlex.passive``,
+     ``mjModel.flex_passive``, ``mjContact.exclude == 4``, and the corresponding MuJoCo Warp ``flex_passive`` /
+     ``ContactType.PASSIVE`` fields).
+
+     **Migration:** Remove ``passive="true"`` / ``passive="false"`` from flex ``<contact>`` elements and any references
+     to ``mjModel.flex_passive`` or ``mjsFlex.passive``. Use standard constraint-solved contacts (tuning
+     :ref:`solref<flex-contact-solref>` / :ref:`solimp<flex-contact-solimp>` if softer compliance is desired) or
+     :ref:`IPC<option-flag-ipc>` for intersection-free flex contact.
+
 General
 ^^^^^^^
 - Removed Intel (``x86_64``) and ``universal2`` support from pre-built macOS releases and nightly Python dev wheels.
@@ -54,6 +63,11 @@ General
 - Decoupled standalone ``sample/`` and ``simulate/`` CMake builds from internal ``cmake/`` helpers and sibling
   repository paths so they build out-of-tree using standard ``find_package`` and ``FetchContent``, and removed the
   duplicated ``sample/cmake`` and ``simulate/cmake`` directories.
+- Added ``cmake/populate_dep_cache.py`` to populate a local ``MUJOCO_CMAKE_DEP_CACHE`` archive directory for offline
+  CMake builds, and documented :ref:`offline builds and CLI dependency overrides <inBuildOffline>`.
+- Included relocatable CMake package configuration files (``lib/cmake/mujoco/``) in Linux and Windows binary release
+  archives and ``lib/pkgconfig/mujoco.pc`` in Linux binary release archives so ``find_package(mujoco)`` and
+  ``pkg-config`` work directly against unpacked releases.
 
 Engine
 ^^^^^^
@@ -146,12 +160,9 @@ Deformables
   under fast impact. Supported pairs use physical-radius standoffs (1D self-contact, 1D-1D, 1D-2D cloth, and static
   plane/sphere/capsule/box/mesh geoms), couple sliding friction into 1D DER rod twist DOFs, and share the IPC
   restriction that vertices must be attached to static or slide-only bodies. Added the ``model/flex/knot.xml`` example.
-- :ref:`Passive<flex-contact-passive>` :ref:`flex<deformable-flex>` contact stiffness is now weighted by rest-state
-  surface quadrature (new ``mjModel.flexvert_weight0`` and ``mjModel.flexelem_weight0`` fields computed in
-  :ref:`mj_setConst`, using dual boundary-triangle area on the surface with a volume fallback for 3D interior
-  vertices/elements, and split evenly across multiple contacts from the same colliding pair). Previously, contact
-  stiffness scaled uniformly with vertex count (shrinking with 3D mesh refinement and biasing forces toward denser
-  triangulations). Existing models using passive flex contacts can change behavior.
+- Added rest-state surface quadrature weights ``mjModel.flexvert_weight0`` and ``mjModel.flexelem_weight0`` computed in
+  :ref:`mj_setConst` (using dual boundary-triangle area on the surface with a volume fallback for 3D interior
+  vertices/elements).
 - Fixed box collision against 2D :ref:`flexes<deformable-flex>`. Previously, a box edge crossing a triangle edge
   produced no contact, a box piercing a triangle could get a flipped normal, and triangle vertices near a box edge
   produced phantom contacts. A box resting on or piercing a triangle now gets a multi-point contact patch. Existing
@@ -196,6 +207,12 @@ Rendering
 
 Studio
 ^^^^^^
+- Added app-hosted GUI support (``plugin.HostedGui``, ``plugin.GuiShapeHint``, ``submit_hosted_gui``,
+  ``messages.HostGuiEvent``, and ``viewer.gui_host``) to the Python Studio plugin API so plugins can submit UI panels
+  with optional descriptions and shape hints while cooperating plugins or the designated application host control their
+  placement and Dear ImGui container. The default ``studio_app.App`` registers as the designated host, maps shape hints
+  to dock panes (right for tall/square/default, console for wide) while respecting saved ``.ini`` layouts, and lists
+  hosted panels with description tooltips in a ``Plugins`` menu.
 - Expanded the features of the Studio console UI to include widgets for text/topic filtering, line wrapping,
   auto-scroll control, warning/error navigation, and more.
 - Added ``messages.ReloadStatusEvent``, which tells Python plugins when a plugin module or the model file reloads, fails
@@ -411,16 +428,16 @@ Engine
 
 Deformables
 ^^^^^^^^^^^
-10. :commit:`64959ac81` :ref:`Passive<flex-contact-passive>` interpolated :ref:`flexes<deformable-flex>` are no longer
+10. :commit:`64959ac81` Passive interpolated :ref:`flexes<deformable-flex>` are no longer
     reduced to ``mjMAXCONPAIR`` (50) contacts per geom via farthest-point selection, preventing contact-set churn and
     resting jitter when more than 50 surface vertices touch a geom (solver cost remains independent of contact count via
     aggregated contact CSR).
-11. :commit:`7b7fc90c6` :ref:`Passive<flex-contact-passive>` :ref:`flex<deformable-flex>` contacts now also handle
+11. :commit:`7b7fc90c6` Passive :ref:`flex<deformable-flex>` contacts now also handle
     collisions with moving and mocap rigid bodies (previously only flex-flex, self-collision, and static-geometry pairs
     took the passive path while moving-body pairs fell back to the constraint solver), scaling pair stiffness by the
     minimum participating effective mass and excluding active passive-contact free bodies from the decoupled free-body
     gyroscopic solve.
-12. :commit:`15c2f1183` :ref:`Passive<flex-contact-passive>` and :ref:`IPC<option-flag-ipc>`
+12. :commit:`15c2f1183` Passive and :ref:`IPC<option-flag-ipc>`
     :ref:`flex<deformable-flex>` contacts with :ref:`condim<flex-contact-condim>` 3 or higher now model isotropic lagged
     Coulomb sliding friction using the pair's first :ref:`friction<flex-contact-friction>` coefficient (capped at the
     viscous slip threshold ``1e-3`` m/s). Previously, both modes ignored ``condim`` and were always frictionless.
@@ -902,7 +919,7 @@ Deformables
     Jacobian measured the velocity of a different material point, and the contact force exerted a spurious torque on the
     element. This changes the simulation of models with flex contacts.
 23. :commit:`115907e6d` Interpolated flexes (**trilinear** or **quadratic** :ref:`dofs<body-flexcomp-dof>`) now support
-    :ref:`passive<flex-contact-passive>` contact.
+    ``passive`` contact.
 24. :commit:`51572eab0` Flex :ref:`edge damping<flex-edge-damping>` is now integrated explicitly under ``implicit`` and
     ``implicitfast`` (previously it also damped rigid translation).
 25. :commit:`9fb4eca48` Fixed contact Jacobians of quadratic flexes, which dropped nodes with negative basis weights.
@@ -1836,7 +1853,7 @@ Engine
 .. admonition:: Breaking API changes
    :class: attention
 
-   9. :commit:`2a3554c8` Contacts of a flex with :ref:`passive<flexcomp-contact-passive>` collisions are now integrated
+   9. :commit:`2a3554c8` Contacts of a flex with ``passive`` collisions are now integrated
       implicitly: their stiffness is carried by the effective metric rather than applied as an explicit spring, and can
       be far stiffer than the timestep would otherwise permit. Models using passive collisions should be re-checked: the
       feature now requires :at:`implicit` or :at:`implicitfast` with the CG solver, pyramidal cones and sleep
@@ -1862,7 +1879,7 @@ Models
 ^^^^^^
 
 13. :commit:`2a3554c8` Added `drape <https://github.com/google-deepmind/mujoco/blob/main/model/flex/drape.xml>`__
-    example model: three cloths draped over a sphere, demonstrating :ref:`passive<flex-contact-passive>` collisions. It
+    example model: three cloths draped over a sphere, demonstrating ``passive`` collisions. It
     replaces the ``sphere_passive`` model, which has been removed.
 
 14. :commit:`55d13aec` Added `bag <https://github.com/google-deepmind/mujoco/blob/main/model/flex/bag.xml>`__ example
@@ -2818,7 +2835,7 @@ General
 
 7. :commit:`b66175eb` Added support for shells with a curved reference configuration. See this `example
    <https://github.com/google-deepmind/mujoco/blob/main/model/flex/basket.xml>`__.
-8. :commit:`8acd83f3` Added experimental option for :ref:`passive<flex-contact-passive>` contacts involving flexes.
+8. :commit:`8acd83f3` Added experimental option for ``passive`` contacts involving flexes.
 
 9. :commit:`1fb1810b` Added support for assigning a default material to a mesh asset using the
    :ref:`mesh/material <asset-mesh-material>` attribute.
