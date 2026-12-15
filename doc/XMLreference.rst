@@ -611,7 +611,8 @@ from its default.
 .. _option-flag-frictionloss:
 
 :at:`frictionloss`: :at-val:`[disable, enable], "enable"`
-   This flag disables all standard computations related to friction loss constraints.
+   This flag disables all standard computations related to friction loss constraints, including
+   :ref:`capstan friction<CCapstan>` on spatial tendons.
 
 .. _option-flag-limit:
 
@@ -809,9 +810,14 @@ from its default.
    interpolated flexes, interpolated ``dim="3"`` flexes via their boundary shell, and positive-radius circular
    ``dim="1"`` flexes) has its contact solved this way, while non-interpolated ``dim="3"``, zero-radius 1D, and
    box-section 1D flexes stay native. Contacts between two supported flexes, and between a supported flex and a static
-   plane, sphere, capsule, box or mesh (plus static cylinders and ellipsoids for ``dim >= 2``), are resolved by the mode
-   and the collision pipeline does not generate them; contacts with moving bodies and with the other geom types keep
-   their constraint rows. Pairs with combined ``condim >= 3`` carry
+   plane, sphere, capsule, box or mesh (plus static cylinders, ellipsoids and SDFs for ``dim >= 2``), are resolved by
+   the mode and the collision pipeline does not generate them; contacts with moving bodies and with the other geom
+   types keep their constraint rows. Static cylinders, ellipsoids and SDFs (both mesh octree SDFs and analytic plugin
+   SDFs) are tested at flex vertices only without geom edge or corner features against flex faces, so thin rims or
+   sharp ridges narrower than the flex mesh spacing can poke between vertices (refine the flex mesh or use a
+   ``rigid="true"`` flex for sharp-edged concave housings). Broad-phase pruning for plugin SDFs assumes
+   :math:`\|\nabla \phi\| \le 2` (consistent with the :ref:`SDF plugin<exSDF>` gradient guideline). Pairs with
+   combined ``condim >= 3`` carry
    isotropic lagged Coulomb sliding friction using the pair's first ``friction`` coefficient (regularized below
    ``1e-3`` m/s and evaluated from the normal load and slip velocity at the start of the step); on circular 1D DER
    rods this sliding friction also couples into the rod's explicit axial twist DOFs. ``condim="1"`` keeps a pair
@@ -861,8 +867,9 @@ from its default.
    `Roman arch <https://github.com/google-deepmind/mujoco/tree/main/model/arch/>`__ example model), because the dual
    matrix :math:`AR` is not built, and it solves normal forces together with friction instead of holding them fixed.
    Under the ``discrete`` integrator it uses the full metric, including coupled tendons, actuators and flexes, where the
-   default NoSlip uses an approximation. The flag has no effect if :ref:`noslip_iterations<option-noslip_iterations>` is
-   0 or the solver is PGS.
+   default NoSlip uses an approximation. It also covers :ref:`capstan friction<CCapstan>`, to which the default
+   NoSlip does not apply. The flag has no effect if :ref:`noslip_iterations<option-noslip_iterations>` is 0 or the
+   solver is PGS.
 
    With the flag set, :ref:`noslip_iterations<option-noslip_iterations>` is the maximum number of passes, each a
    warm-started solve of the full problem (1 to 5 are typical), rather than the number of PGS sweeps;
@@ -4760,11 +4767,11 @@ and cross-section given by :ref:`section<flex-elasticity-section>` (see :ref:`Ro
   bending stiffnesses :math:`k_{1,2} = E I_{1,2} / (\ell_0 + \ell_1)` are anisotropic, all interior vertices carry
   directional reference curvature in the material frame, and bending damping uses the geometric mean
   :math:`\sqrt{k_1 k_2}` on the weak axis so that the damping ratio :math:`\zeta_i \propto \sqrt{k_i}` is equalized
-  across both principal axes. Rendering and collisions with planes, spheres, capsules, boxes, and other 1D rods use an
-  oriented box of half-sizes :ref:`sectionsize<flex-elasticity-sectionsize>` in the DER material frame.
-  Against other geom types (meshes, cylinders, ellipsoids, height fields) and 2D or 3D flexes, the elements collide as
-  capsules whose radius is the minor half-size, which the compiler assigns to :at:`radius`; an explicit :at:`radius`
-  that differs from it is a compile error.
+  across both principal axes. Rendering and collisions with planes, spheres, capsules, boxes, and 1D, 2D, or 3D flexes
+  use an oriented box of half-sizes :ref:`sectionsize<flex-elasticity-sectionsize>` in the DER material frame.
+  Against other geom types (meshes, cylinders, ellipsoids, height fields) and degenerate flat tetrahedra, the elements
+  collide as capsules whose radius is the minor half-size, which the compiler assigns to :at:`radius`; an explicit
+  :at:`radius` that differs from it is a compile error.
 - **State:** In ``mjData.plastic`` at ``flex_plasticadr[f]``, an open rod with per-edge twist joints (every box-section
   rod has them) stores ``6 n + (n - 1)`` numbers: the time-parallel reference frames ``(t_old, u_old)`` of its
   :math:`n` edges, followed by the reference twist of each interior vertex, unwrapped across steps so that the twist
@@ -5608,6 +5615,16 @@ example model <https://github.com/google-deepmind/mujoco/blob/main/test/engine/t
 :at:`frictionloss`: :at-val:`real, "0"`
    Friction loss caused by dry friction. To enable friction loss, set this attribute to a positive value.
 
+.. _tendon-spatial-tensionref:
+
+:at:`tensionref`: :at-val:`[mean, first, last], "mean"`
+   With :ref:`capstan friction<CCapstan>`, the tension of the tendon changes at each frictional bend. This attribute
+   selects the reference tension that the scalar force of the tendon sets; friction determines the tensions around it.
+   ``mean`` is the average tension over the length of the tendon, not counting turns wound on a spool, which is
+   unchanged when the path is reversed; ``first`` and ``last`` are the tensions at the start and at the end of the path.
+   The attribute has no effect without capstan friction. See panel (c) of the
+   :ref:`capstan friction figure<CCapstanFigure>`.
+
 .. _tendon-spatial-width:
 
 :at:`width`: :at-val:`real, "0.003"`
@@ -5626,6 +5643,11 @@ example model <https://github.com/google-deepmind/mujoco/blob/main/test/engine/t
    corresponding material properties. If a :at:`material` is unspecified and :at:`rgba` has the default value, limited
    tendons whose length exceeds the limit are recolored using the value of the :ref:`constraint impedance<soParameters>`
    :math:`d` to mix the default color and :ref:`rgba/constraint<visual-rgba-constraint>`.
+   With :ref:`capstan friction<CCapstan>`, such tendons are also colored by tension: each segment is mixed towards
+   :ref:`rgba/actuatorpositive<visual-rgba-actuatorpositive>` where its tension is above the
+   :ref:`reference tension<tendon-spatial-tensionref>` and towards
+   :ref:`rgba/actuatornegative<visual-rgba-actuatornegative>` where it is below, reaching the full color at a factor
+   of 2.
 
 .. _tendon-spatial-springlength:
 
@@ -5733,6 +5755,15 @@ bodies.
 :at:`site`: :at-val:`string, required`
    The name of the site that the tendon must pass through.
 
+.. _spatial-site-capstan:
+
+:at:`capstan`: :at-val:`real, "0"`
+   :ref:`Capstan friction<CCapstan>` coefficient :math:`\mu` at this site. When positive, the tensions of the tendon
+   on the two sides of the site can differ by up to a factor :math:`e^{\mu\theta}`, where :math:`\theta` is the angle
+   through which the tendon turns at the site. Not allowed on the first and last site of the path; the requirements on
+   the tendon are listed in :ref:`capstan friction<CCapstan>`. See panel (a) of the
+   :ref:`capstan friction figure<CCapstanFigure>`.
+
 
 .. _spatial-geom:
 
@@ -5781,9 +5812,11 @@ for the path, the requirements and the limitations.
       :class: only-dark
 
    The tendon snaps off the geom when an endpoint crosses the ray opposite the side site, so side sites should be placed
-   such that the endpoints do not cross this ray over the range of motion, typically near the middle of the wrapped
-   arc. Specifying a side site is often needed in practice. If the side site is inside the geom, the tendon is
-   constrained to pass through the interior of the geom.
+   such that the endpoints do not cross this ray over the range of motion, typically near the middle of the wrapped arc.
+   If the geom rotates, as a pulley on a hinge does, place the side site in a body that does not rotate with it;
+   otherwise the rotation carries the side site around the geom and the tendon flips to the other side. Specifying a
+   side site is often needed in practice. If the side site is inside the geom, the tendon is constrained to pass through
+   the interior of the geom.
 
 .. _spatial-geom-turns:
 
@@ -5810,6 +5843,16 @@ for the path, the requirements and the limitations.
    on, as in panel (a) of the :ref:`spool figure<CSpoolFigure>`. The path is the one with the nearest number of turns
    that the positions of the anchor and of the fairlead or the first idler allow, so the value only has to be accurate
    to within half a turn; 0 selects the shortest path.
+
+.. _spatial-geom-capstan:
+
+:at:`capstan`: :at-val:`real, "0"`
+   :ref:`Capstan friction<CCapstan>` coefficient :math:`\mu` on this geom (sphere, cylinder, or wrapping-chain idler).
+   When positive, the tensions of the tendon on the two sides of the geom can differ by up to a factor
+   :math:`e^{\mu\theta}`, where :math:`\theta` is the angle through which the tendon turns on the geom, 0 while the
+   tendon does not wrap it. Not allowed on a :ref:`spool<spatial-geom-turns>` drum; the requirements on the tendon are
+   listed in :ref:`capstan friction<CCapstan>`. See panel (b) of the
+   :ref:`capstan friction figure<CCapstanFigure>`.
 
 
 .. _spatial-pulley:
@@ -10380,12 +10423,16 @@ disables the rendering of the corresponding object.
 .. _visual-rgba-actuatornegative:
 
 :at:`actuatornegative`: :at-val:`real(4), "0.2 0.6 0.9 1"`
-   Actuator color for most negative value of the control.
+   Actuator color for most negative value of the control. Also the color of tendon segments whose tension is below the
+   reference tension, for tendons with :ref:`capstan friction<CCapstan>` and the default
+   :ref:`rgba<tendon-spatial-rgba>`.
 
 .. _visual-rgba-actuatorpositive:
 
 :at:`actuatorpositive`: :at-val:`real(4), "0.9 0.4 0.2 1"`
-   Actuator color for most positive value of the control.
+   Actuator color for most positive value of the control. Also the color of tendon segments whose tension is above the
+   reference tension, for tendons with :ref:`capstan friction<CCapstan>` and the default
+   :ref:`rgba<tendon-spatial-rgba>`.
 
 .. _visual-rgba-com:
 
@@ -10900,6 +10947,8 @@ if omitted.
 .. _default-tendon-solimpfriction:
 
 .. _default-tendon-frictionloss:
+
+.. _default-tendon-tensionref:
 
 .. _default-tendon-springlength:
 

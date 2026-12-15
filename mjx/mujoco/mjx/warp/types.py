@@ -240,6 +240,8 @@ class ModelWarp(PyTreeNode):
   callback: Callback
   cam_distortion: jax.Array
   cam_projection: np.ndarray
+  cap_tendonid: np.ndarray
+  capblock_tendonid: np.ndarray
   collision_sensor_adr: np.ndarray
   dof_length: jax.Array
   dof_subtreenum: np.ndarray
@@ -391,12 +393,17 @@ class ModelWarp(PyTreeNode):
   has_efm_actuator: bool
   has_ellipsoid_geom: bool
   has_flex_edge_stiff_damp: bool
+  has_flex_elem_geom_contact: bool
+  has_flex_flex_contact: bool
+  has_flex_geom_contact: bool
   has_flex_selfcollide: bool
   has_flex_snh: bool
   has_flex_stiff: bool
   has_fluid: bool
   has_non_simple_flex: bool
   has_plane_geom: bool
+  has_reducible_flex: bool
+  has_reducible_flex_pair: bool
   has_sdf_geom: bool
   has_tendon_damping: bool
   has_tendon_stiffness: bool
@@ -437,12 +444,15 @@ class ModelWarp(PyTreeNode):
   mocap_bodyid: np.ndarray
   nJfe: int
   nJfs: int
+  nJtenslip: int
   nacttrnbody: int
   nactuator: int
   nbranch: int
   nbvh: int
   nbvhdynamic: int
   nbvhstatic: int
+  ncap: int
+  ncapblock: int
   nefmBT: int
   nefmK: int
   nefmL: int
@@ -532,13 +542,17 @@ class ModelWarp(PyTreeNode):
   ten_J_rowadr: np.ndarray
   ten_J_rownnz: np.ndarray
   tendon_actuatorid: np.ndarray
+  tendon_capadr: np.ndarray
+  tendon_capnum: np.ndarray
   tendon_geom_adr: np.ndarray
   tendon_geom_wrapadr: np.ndarray
   tendon_jnt_adr: np.ndarray
   tendon_limited_adr: np.ndarray
   tendon_plasticadr: np.ndarray
   tendon_site_pair_adr: np.ndarray
+  tendon_slipadr: np.ndarray
   tendon_springyield: jax.Array
+  tendon_tensionref: np.ndarray
   tendon_treeid: np.ndarray
   tendon_treenum: np.ndarray
   tree_bodynum: np.ndarray
@@ -546,6 +560,7 @@ class ModelWarp(PyTreeNode):
   tree_dofnum: np.ndarray
   tree_sleep_policy: np.ndarray
   weld_tactile_id: np.ndarray
+  wrap_capstan: jax.Array
   wrap_chain_adr: np.ndarray
   wrap_geom_adr: np.ndarray
   wrap_geom_lca: np.ndarray
@@ -568,6 +583,12 @@ class DataWarp(PyTreeNode):
   cM: jax.Array
   cMa: jax.Array
   cacc: jax.Array
+  cap_beta: jax.Array
+  cap_weight: jax.Array
+  capblock_beta: jax.Array
+  capblock_efcadr: jax.Array
+  capblock_num: jax.Array
+  capblock_weight: jax.Array
   cdof_dof: jax.Array
   cfrc_ext: jax.Array
   cfrc_int: jax.Array
@@ -709,6 +730,8 @@ class DataWarp(PyTreeNode):
   subtree_angmom: jax.Array
   subtree_linvel: jax.Array
   ten_J: jax.Array
+  ten_Jslip: jax.Array
+  ten_tref: jax.Array
   ten_velocity: jax.Array
   ten_wrapadr: jax.Array
   ten_wrapnum: jax.Array
@@ -798,6 +821,12 @@ _NDIM = {
         'cacc': 3,
         'cam_xmat': 4,
         'cam_xpos': 3,
+        'cap_beta': 2,
+        'cap_weight': 2,
+        'capblock_beta': 3,
+        'capblock_efcadr': 2,
+        'capblock_num': 2,
+        'capblock_weight': 3,
         'cdof': 3,
         'cdof_dof': 2,
         'cdof_dot': 3,
@@ -966,7 +995,9 @@ _NDIM = {
         'subtree_com': 3,
         'subtree_linvel': 3,
         'ten_J': 2,
+        'ten_Jslip': 2,
         'ten_length': 2,
+        'ten_tref': 2,
         'ten_velocity': 2,
         'ten_wrapadr': 2,
         'ten_wrapnum': 2,
@@ -1115,6 +1146,8 @@ _NDIM = {
         'cam_resolution': 2,
         'cam_sensorsize': 3,
         'cam_targetbodyid': 1,
+        'cap_tendonid': 1,
+        'capblock_tendonid': 1,
         'collision_sensor_adr': 1,
         'dof_Madr': 1,
         'dof_armature': 2,
@@ -1317,12 +1350,17 @@ _NDIM = {
         'has_efm_actuator': 0,
         'has_ellipsoid_geom': 0,
         'has_flex_edge_stiff_damp': 0,
+        'has_flex_elem_geom_contact': 0,
+        'has_flex_flex_contact': 0,
+        'has_flex_geom_contact': 0,
         'has_flex_selfcollide': 0,
         'has_flex_snh': 0,
         'has_flex_stiff': 0,
         'has_fluid': 0,
         'has_non_simple_flex': 0,
         'has_plane_geom': 0,
+        'has_reducible_flex': 0,
+        'has_reducible_flex_pair': 0,
         'has_sdf_geom': 0,
         'has_tendon_damping': 0,
         'has_tendon_stiffness': 0,
@@ -1430,6 +1468,7 @@ _NDIM = {
         'nJfs': 0,
         'nJmom': 0,
         'nJten': 0,
+        'nJtenslip': 0,
         'nM': 0,
         'na': 0,
         'nacttrnbody': 0,
@@ -1440,6 +1479,8 @@ _NDIM = {
         'nbvhdynamic': 0,
         'nbvhstatic': 0,
         'ncam': 0,
+        'ncap': 0,
+        'ncapblock': 0,
         'nefmBT': 0,
         'nefmK': 0,
         'nefmL': 0,
@@ -1622,6 +1663,8 @@ _NDIM = {
         'tendon_actuatorid': 1,
         'tendon_adr': 1,
         'tendon_armature': 2,
+        'tendon_capadr': 1,
+        'tendon_capnum': 1,
         'tendon_damping': 2,
         'tendon_dampingpoly': 3,
         'tendon_frictionloss': 2,
@@ -1638,6 +1681,7 @@ _NDIM = {
         'tendon_plasticadr': 1,
         'tendon_range': 3,
         'tendon_site_pair_adr': 1,
+        'tendon_slipadr': 1,
         'tendon_solimp_fri': 3,
         'tendon_solimp_lim': 3,
         'tendon_solref_fri': 3,
@@ -1645,6 +1689,7 @@ _NDIM = {
         'tendon_springyield': 2,
         'tendon_stiffness': 2,
         'tendon_stiffnesspoly': 3,
+        'tendon_tensionref': 1,
         'tendon_treeid': 2,
         'tendon_treenum': 1,
         'tendon_type': 1,
@@ -1653,6 +1698,7 @@ _NDIM = {
         'tree_dofnum': 1,
         'tree_sleep_policy': 1,
         'weld_tactile_id': 1,
+        'wrap_capstan': 2,
         'wrap_chain_adr': 1,
         'wrap_geom_adr': 1,
         'wrap_geom_lca': 2,
@@ -1718,6 +1764,12 @@ _BATCH_DIM = {
         'cacc': True,
         'cam_xmat': True,
         'cam_xpos': True,
+        'cap_beta': True,
+        'cap_weight': True,
+        'capblock_beta': True,
+        'capblock_efcadr': True,
+        'capblock_num': True,
+        'capblock_weight': True,
         'cdof': True,
         'cdof_dof': True,
         'cdof_dot': True,
@@ -1886,7 +1938,9 @@ _BATCH_DIM = {
         'subtree_com': True,
         'subtree_linvel': True,
         'ten_J': True,
+        'ten_Jslip': True,
         'ten_length': True,
+        'ten_tref': True,
         'ten_velocity': True,
         'ten_wrapadr': True,
         'ten_wrapnum': True,
@@ -2035,6 +2089,8 @@ _BATCH_DIM = {
         'cam_resolution': False,
         'cam_sensorsize': True,
         'cam_targetbodyid': False,
+        'cap_tendonid': False,
+        'capblock_tendonid': False,
         'collision_sensor_adr': False,
         'dof_Madr': False,
         'dof_armature': True,
@@ -2237,12 +2293,17 @@ _BATCH_DIM = {
         'has_efm_actuator': False,
         'has_ellipsoid_geom': False,
         'has_flex_edge_stiff_damp': False,
+        'has_flex_elem_geom_contact': False,
+        'has_flex_flex_contact': False,
+        'has_flex_geom_contact': False,
         'has_flex_selfcollide': False,
         'has_flex_snh': False,
         'has_flex_stiff': False,
         'has_fluid': False,
         'has_non_simple_flex': False,
         'has_plane_geom': False,
+        'has_reducible_flex': False,
+        'has_reducible_flex_pair': False,
         'has_sdf_geom': False,
         'has_tendon_damping': False,
         'has_tendon_stiffness': False,
@@ -2350,6 +2411,7 @@ _BATCH_DIM = {
         'nJfs': False,
         'nJmom': False,
         'nJten': False,
+        'nJtenslip': False,
         'nM': False,
         'na': False,
         'nacttrnbody': False,
@@ -2360,6 +2422,8 @@ _BATCH_DIM = {
         'nbvhdynamic': False,
         'nbvhstatic': False,
         'ncam': False,
+        'ncap': False,
+        'ncapblock': False,
         'nefmBT': False,
         'nefmK': False,
         'nefmL': False,
@@ -2542,6 +2606,8 @@ _BATCH_DIM = {
         'tendon_actuatorid': False,
         'tendon_adr': False,
         'tendon_armature': True,
+        'tendon_capadr': False,
+        'tendon_capnum': False,
         'tendon_damping': True,
         'tendon_dampingpoly': True,
         'tendon_frictionloss': True,
@@ -2558,6 +2624,7 @@ _BATCH_DIM = {
         'tendon_plasticadr': False,
         'tendon_range': True,
         'tendon_site_pair_adr': False,
+        'tendon_slipadr': False,
         'tendon_solimp_fri': True,
         'tendon_solimp_lim': True,
         'tendon_solref_fri': True,
@@ -2565,6 +2632,7 @@ _BATCH_DIM = {
         'tendon_springyield': True,
         'tendon_stiffness': True,
         'tendon_stiffnesspoly': True,
+        'tendon_tensionref': False,
         'tendon_treeid': False,
         'tendon_treenum': False,
         'tendon_type': False,
@@ -2573,6 +2641,7 @@ _BATCH_DIM = {
         'tree_dofnum': False,
         'tree_sleep_policy': False,
         'weld_tactile_id': False,
+        'wrap_capstan': True,
         'wrap_chain_adr': False,
         'wrap_geom_adr': False,
         'wrap_geom_lca': False,

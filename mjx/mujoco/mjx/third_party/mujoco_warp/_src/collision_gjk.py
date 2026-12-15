@@ -1558,33 +1558,43 @@ def _polygon_quad(polygon: wp.array[wp.vec3], npolygon: int) -> wp.vec4i:
   res = wp.vec4i(0, b, c, d)
   m = _area4(polygon[0], polygon[b], polygon[c], polygon[d])
   for a in range(npolygon):
-    while True:
-      m_next = _area4(polygon[a], polygon[b], polygon[c], polygon[(d + 1) % npolygon])
-      if m_next <= m:
-        break
-      m = m_next
-      d = (d + 1) % npolygon
-      res = wp.vec4i(a, b, c, d)
-      while True:
-        m_next = _area4(polygon[a], polygon[b], polygon[(c + 1) % npolygon], polygon[d])
-        if m_next <= m:
-          break
-        m = m_next
-        c = (c + 1) % npolygon
-        res = wp.vec4i(a, b, c, d)
-      while True:
-        m_next = _area4(polygon[a], polygon[(b + 1) % npolygon], polygon[c], polygon[d])
-        if m_next <= m:
-          break
-        m = m_next
-        b = (b + 1) % npolygon
-        res = wp.vec4i(a, b, c, d)
+    # keep a, b, c, d distinct and in cyclic order
     if b == a:
       b = (b + 1) % npolygon
       if c == b:
         c = (c + 1) % npolygon
         if d == c:
           d = (d + 1) % npolygon
+    while True:
+      d_next = (d + 1) % npolygon
+      if d_next == a:
+        break
+      m_next = _area4(polygon[a], polygon[b], polygon[c], polygon[d_next])
+      if m_next <= m:
+        break
+      m = m_next
+      d = d_next
+      res = wp.vec4i(a, b, c, d)
+      while True:
+        c_next = (c + 1) % npolygon
+        if c_next == d:
+          break
+        m_next = _area4(polygon[a], polygon[b], polygon[c_next], polygon[d])
+        if m_next <= m:
+          break
+        m = m_next
+        c = c_next
+        res = wp.vec4i(a, b, c, d)
+      while True:
+        b_next = (b + 1) % npolygon
+        if b_next == c:
+          break
+        m_next = _area4(polygon[a], polygon[b_next], polygon[c], polygon[d])
+        if m_next <= m:
+          break
+        m = m_next
+        b = b_next
+        res = wp.vec4i(a, b, c, d)
   return res
 
 
@@ -1643,24 +1653,34 @@ def _aligned_faces(
   return found, res
 
 
-# find two normals that are perpendicular to each other within a tolerance
-# return 1 if found
+# find a face normal aligned with dir (within FACE_TOL) and an edge perpendicular to it
 @wp.func
 def _aligned_face_edge(
-  edge: wp.array[wp.vec3], nedge: int, face: wp.array[wp.vec3], nface: int, dir: wp.vec3, dir_tol: float
+  # In:
+  edge: wp.array[wp.vec3],
+  nedge: int,
+  face: wp.array[wp.vec3],
+  nface: int,
+  dir: wp.vec3,
 ) -> Tuple[int, wp.vec2i]:
   res = wp.vec2i()
+  best = wp.max(FACE_TOL * wp.norm_l2(dir), MINVAL)
+  found = int(0)
   for i in range(nface):
-    # ignore faces pointing away from the collision direction (dot product at most dir_tol)
-    if wp.dot(face[i], dir) <= dir_tol:
+    # ignore faces not aligned with the collision direction
+    face_i = face[i]
+    d = wp.dot(face_i, dir)
+    if d <= best:
       continue
 
     for j in range(nedge):
-      if wp.abs(wp.dot(edge[j], face[i])) < EDGE_TOL:
+      if wp.abs(wp.dot(edge[j], face_i)) < EDGE_TOL:
+        best = d
         res[0] = j
         res[1] = i
-        return 1, res
-  return 0, res
+        found = 1
+        break
+  return found, res
 
 
 # find up to n <= 2 common integers of two arrays, return n
@@ -2115,25 +2135,39 @@ def _cylinder_face(
   return 16
 
 
-# recover edge of a capsule from witness point
+# recover axis normal of a capsule
 @wp.func
 def _capsule_edge_normals(
   # In:
   mat: wp.mat33,
-  pos: wp.vec3,
-  size: wp.vec3,
-  w: wp.vec3,
   # Out:
   normal_out: wp.array[wp.vec3],
-  endvert_out: wp.array[wp.vec3],
-) -> Tuple[int, wp.vec3]:
-  res = mat[:, 2]
-  pr = wp.dot(w - pos, res)
-  length = size[1]
-  normal_out[0] = res
-  v = w + res * (-pr - length)
-  endvert_out[0] = w + res * (-pr + length)
-  return 1, v
+) -> int:
+  normal_out[0] = mat[:, 2]
+  return 1
+
+
+# recover contact edge of a capsule from a colliding geom face normal
+@wp.func
+def _capsule_edge(
+  # In:
+  mat: wp.mat33,
+  pos: wp.vec3,
+  size: wp.vec3,
+  normal: wp.vec3,
+  # Out:
+  face_out: wp.array[wp.vec3],
+) -> int:
+  radius = size[0]
+  halflen = size[1]
+  axis = mat[:, 2]
+
+  # offset capsule axis along -normal by radius so endpoints lie on the capsule surface
+  # facing the colliding plane and exert zero axial torque along axis
+  center = pos - radius * normal
+  face_out[0] = center - halflen * axis
+  face_out[1] = center + halflen * axis
+  return 2
 
 
 @wp.func
@@ -2167,6 +2201,85 @@ def _witness_on_face(v: wp.vec3, p: wp.vec3, n: wp.vec3, dir: wp.vec3) -> Tuple[
   dist = wp.dot(w1 - v, dir)
   w2 = w1 - dist * dir
   return w1, w2, dist
+
+
+# clip a 2-vertex edge against a convex polygon
+@wp.func
+def _edge_clip(
+  # In:
+  face1: wp.array[wp.vec3],
+  nface1: int,
+  face2: wp.array[wp.vec3],
+  n: wp.vec3,
+  dir: wp.vec3,
+  margin: float,
+) -> Tuple[int, mat43, mat43, wp.vec4]:
+  witness1 = mat43()
+  witness2 = mat43()
+  dists = wp.vec4()
+
+  if nface1 < 3:
+    return 0, witness1, witness2, dists
+
+  p0 = face2[0]
+  p1 = face2[1]
+  span = p1 - p0
+  f0 = face1[0]
+  v1 = f0
+
+  # loop over each edge of the face
+  for e in range(nface1):
+    v0 = v1
+    v1 = face1[e + 1] if e + 1 < nface1 else f0
+    _, pn = _plane_normal(v0, v1, n)
+
+    # determine if clipped endpoints are in the halfspace of the clipping edge
+    inside1 = _halfspace(v0, pn, p0)
+    inside2 = _halfspace(v0, pn, p1)
+
+    # edge entirely outside the clipping edge, no contacts
+    if not inside1 and not inside2:
+      return 0, witness1, witness2, dists
+
+    # edge entirely inside the clipping edge, keep as is
+    if inside1 and inside2:
+      continue
+
+    # replace the outside endpoint with the intersection with the clipping edge
+    dist_p = wp.dot(p0 - v0, pn)
+    dist_q = wp.dot(p1 - v0, pn)
+    denom = dist_p - dist_q
+    if denom != 0.0:
+      t = wp.clamp(dist_p / denom, 0.0, 1.0)
+      pt = p0 + t * (p1 - p0)
+      if inside1:
+        p1 = pt
+      else:
+        p0 = pt
+
+  # prune endpoints beyond margin and collapse coincident endpoints to one contact
+  nx = int(0)
+  if wp.dot(p0 - f0, n) <= margin:
+    w1, w2, d = _witness_on_face(p0, f0, n, dir)
+    witness1[0] = w1
+    witness2[0] = w2
+    dists[0] = d
+    nx = 1
+  if wp.dot(p1 - f0, n) <= margin:
+    emit = True
+    if nx == 1:
+      # bound ULP scale by max of edge length and world coordinate magnitudes
+      scale2 = wp.max(wp.dot(span, span), wp.max(wp.dot(p0, p0), wp.dot(p1, p1)))
+      sep = p1 - p0
+      if wp.dot(sep, sep) <= 1e-12 * scale2:
+        emit = False
+    if emit:
+      w1, w2, d = _witness_on_face(p1, f0, n, dir)
+      witness1[nx] = w1
+      witness2[nx] = w2
+      dists[nx] = d
+      nx += 1
+  return nx, witness1, witness2, dists
 
 
 # clip a polygon against another polygon
@@ -2237,8 +2350,9 @@ def _polygon_clip(
       t = _plane_intersect(pn[e], pd[e], P, Q)
       if t > -INTERSECT_TOL and t < 1.0 + INTERSECT_TOL:
         t = wp.clamp(t, 0.0, 1.0)
-        clipped_out[nclipped] = P + t * (Q - P)
-        nclipped += 1
+        if (inside1 and t > 0.0) or (inside2 and t < 1.0):
+          clipped_out[nclipped] = P + t * (Q - P)
+          nclipped += 1
 
       # add Q as PQ is now back inside the clipping edge
       if inside2:
@@ -2263,33 +2377,6 @@ def _polygon_clip(
 
   if npolygon < 1:
     return 0, witness1, witness2, dists
-
-  # if the face is an edge, remove potential duplicates
-  if nface2 == 2 and npolygon > 2:
-    best1 = int(0)
-    best2 = int(1)
-    max_d = float(0.0)
-    for i in range(npolygon):
-      polygon_out_i = polygon_out[i]
-      for j in range(i + 1, npolygon):
-        diff = polygon_out[j] - polygon_out_i
-        d2 = wp.dot(diff, diff)
-        if d2 > max_d:
-          max_d = d2
-          best1 = i
-          best2 = j
-
-    w1, w2, d = _witness_on_face(polygon_out[best1], face1[0], n, dir)
-    witness1[0] = w1
-    witness2[0] = w2
-    dists[0] = d
-
-    w1, w2, d = _witness_on_face(polygon_out[best2], face1[0], n, dir)
-    witness1[1] = w1
-    witness2[1] = w2
-    dists[1] = d
-
-    return 2, witness1, witness2, dists
 
   if npolygon > 4:
     quad = _polygon_quad(polygon_out, npolygon)
@@ -2332,7 +2419,6 @@ def _geom_edge_normals(
   dim: int,
   feature_index: wp.vec3i,
   feature_vertex: wp.vec3,
-  x: wp.vec3,
   polyvertadr: wp.array[int],
   polyvertnum: wp.array[int],
   polyvert: wp.array[int],
@@ -2369,7 +2455,7 @@ def _geom_edge_normals(
       dim, geom.rot, geom.pos, geom.size, geom.margin, feature_vertex, feature_index[0], normals_out, endvert_out
     )
   if geomtype == GeomType.CAPSULE:
-    return _capsule_edge_normals(geom.rot, geom.pos, geom.size, x, normals_out, endvert_out)
+    return _capsule_edge_normals(geom.rot, normals_out), feature_vertex
   return 0, feature_vertex
 
 
@@ -2497,13 +2583,7 @@ def multicontact(
     # with a face
     ntest = wp.where(geomtype1 == GeomType.BOX and geomtype2 == GeomType.BOX, 1, 2)
 
-    # the second test also skips faces within the edge tolerance of perpendicular to the
-    # collision direction, as _aligned_faces does: the float32 contact normal can be a degree or
-    # two off MuJoCo's and tilt a face perpendicular to MuJoCo's normal (e.g., the cap of a
-    # cylinder touching at its rim) toward the contact
-    edge_dir_tol = EDGE_TOL * wp.norm_l2(dir)
     for k in range(ntest):
-      dir_tol = wp.where(k == 0, MINVAL, edge_dir_tol)
       test_geom1 = (k == 0) != geom2_first
       if test_geom1:
         # the edges of geom 1 against the faces of geom 2
@@ -2514,7 +2594,6 @@ def multicontact(
             nface1,
             feature_index1,
             feature_vertex1[0],
-            x1,
             polyvertadr,
             polyvertnum,
             polyvert,
@@ -2524,7 +2603,7 @@ def multicontact(
             edge,
             endvert,
           )
-          nres, res = _aligned_face_edge(edge, nedge, n2, nnorms2, dir, dir_tol)
+          nres, res = _aligned_face_edge(edge, nedge, n2, nnorms2, dir)
           if nres:
             is_edge_contact_geom1 = 1
             break
@@ -2536,7 +2615,6 @@ def multicontact(
           nface2,
           feature_index2,
           feature_vertex2[0],
-          x2,
           polyvertadr,
           polyvertnum,
           polyvert,
@@ -2546,7 +2624,7 @@ def multicontact(
           edge,
           endvert,
         )
-        nres, res = _aligned_face_edge(edge, nedge, n1, nnorms1, dir_neg, dir_tol)
+        nres, res = _aligned_face_edge(edge, nedge, n1, nnorms1, dir_neg)
         if nres:
           is_edge_contact_geom2 = 1
           break
@@ -2560,7 +2638,10 @@ def multicontact(
 
   # recover geom1 matching edge or face
   if is_edge_contact_geom1:
-    nface1 = _set_edge(v1, endvert, i, face1)
+    if geomtype1 == GeomType.CAPSULE:
+      nface1 = _capsule_edge(geom1.rot, geom1.pos, geom1.size, n2[j], face1)
+    else:
+      nface1 = _set_edge(v1, endvert, i, face1)
   else:
     ind = wp.where(is_edge_contact_geom2, idx1[j], idx1[i])
     if geomtype1 == GeomType.BOX:
@@ -2583,7 +2664,10 @@ def multicontact(
 
   # recover geom2 matching edge or face
   if is_edge_contact_geom2:
-    nface2 = _set_edge(v2, endvert, i, face2)
+    if geomtype2 == GeomType.CAPSULE:
+      nface2 = _capsule_edge(geom2.rot, geom2.pos, geom2.size, n1[j], face2)
+    else:
+      nface2 = _set_edge(v2, endvert, i, face2)
   else:
     if geomtype2 == GeomType.BOX:
       nface2 = _box_face(geom2.rot, geom2.pos, geom2.size, idx2[j], face2)
@@ -2603,35 +2687,69 @@ def multicontact(
     elif geomtype2 == GeomType.CYLINDER:
       nface2 = _cylinder_face(geom2.rot, geom2.pos, geom2.size, idx2[j], face2)
 
-  # remaining uninflated margins (capsule edges are already inflated via x1/x2)
-  margin1 = wp.where(geomtype1 != GeomType.CAPSULE, 0.5 * geom1.margin, 0.0)
-  margin2 = wp.where(geomtype2 != GeomType.CAPSULE, 0.5 * geom2.margin, 0.0)
+  # remaining uninflated margins
+  margin1 = 0.5 * geom1.margin
+  margin2 = 0.5 * geom2.margin
   margin = margin1 + margin2
 
-  # face1 is an edge; clip face1 against face2
   if is_edge_contact_geom1:
+    # face1 is an edge; clip face1 against face2
     wit_dir = -n2[j]
     normal = wit_dir
-    nclipped, clipped1, clipped2, d = _polygon_clip(
-      plane_normal, plane_dist, face2, nface2, face1, nface1, n2[j], wit_dir, margin, polygon, clipped
+    clip_face1 = face2
+    clip_nface1 = nface2
+    clip_face2 = face1
+    clip_nface2 = nface1
+    clip_n = n2[j]
+  elif is_edge_contact_geom2:
+    # face2 is an edge; clip face2 against face1
+    wit_dir = -n1[j]
+    normal = n1[j]
+    clip_face1 = face1
+    clip_nface1 = nface1
+    clip_face2 = face2
+    clip_nface2 = nface2
+    clip_n = n1[j]
+  else:
+    # face-face collision
+    wit_dir = n2[j]
+    normal = -n2[j]
+    clip_face1 = face1
+    clip_nface1 = nface1
+    clip_face2 = face2
+    clip_nface2 = nface2
+    clip_n = n1[i]
+
+  if clip_nface2 == 2:
+    nclipped, clipped1, clipped2, d = _edge_clip(
+      clip_face1,
+      clip_nface1,
+      clip_face2,
+      clip_n,
+      wit_dir,
+      margin,
     )
+  else:
+    nclipped, clipped1, clipped2, d = _polygon_clip(
+      plane_normal,
+      plane_dist,
+      clip_face1,
+      clip_nface1,
+      clip_face2,
+      clip_nface2,
+      clip_n,
+      wit_dir,
+      margin,
+      polygon,
+      clipped,
+    )
+  if is_edge_contact_geom1:
     # the faces were flipped in calling _polygon_clip so we need to flip them back
     clipped_w1 = clipped2
     clipped_w2 = clipped1
-  # face2 is an edge; clip face2 against face1
-  elif is_edge_contact_geom2:
-    wit_dir = -n1[j]
-    normal = n1[j]
-    nclipped, clipped_w1, clipped_w2, d = _polygon_clip(
-      plane_normal, plane_dist, face1, nface1, face2, nface2, n1[j], wit_dir, margin, polygon, clipped
-    )
-  # face-face collision
   else:
-    wit_dir = n2[j]
-    normal = -n2[j]
-    nclipped, clipped_w1, clipped_w2, d = _polygon_clip(
-      plane_normal, plane_dist, face1, nface1, face2, nface2, n1[i], wit_dir, margin, polygon, clipped
-    )
+    clipped_w1 = clipped1
+    clipped_w2 = clipped2
 
   if nclipped < 1:
     return 1, witness1, witness2, dists

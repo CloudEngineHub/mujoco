@@ -23,7 +23,6 @@ import mujoco.mjx.third_party.mujoco_warp as mjwarp
 from mujoco.mjx.third_party.mujoco_warp._src import types as mjwp_types
 import warp as wp
 
-
 _m = mjwarp.Model(
     **{f.name: None for f in dataclasses.fields(mjwarp.Model) if f.init}
 )
@@ -42,6 +41,7 @@ _e = mjwarp.Constraint(
 _cb = mjwp_types.Callback(
     **{f.name: None for f in dataclasses.fields(mjwp_types.Callback) if f.init}
 )
+
 
 @ffi.format_args_for_warp
 def _collision_shim(
@@ -78,6 +78,7 @@ def _collision_shim(
     flex_plasticadr: wp.array[int],
     flex_priority: wp.array[int],
     flex_radius: wp.array[float],
+    flex_rigid: wp.array[bool],
     flex_rod_box_size: wp.array[wp.vec2],
     flex_rod_edgeadr: wp.array[int],
     flex_rod_edgenum: wp.array[int],
@@ -120,8 +121,13 @@ def _collision_shim(
     has_3d_flex: bool,
     has_cylinder_geom: bool,
     has_ellipsoid_geom: bool,
+    has_flex_elem_geom_contact: bool,
+    has_flex_flex_contact: bool,
+    has_flex_geom_contact: bool,
     has_flex_selfcollide: bool,
     has_plane_geom: bool,
+    has_reducible_flex: bool,
+    has_reducible_flex_pair: bool,
     has_sdf_geom: bool,
     hfield_adr: wp.array[int],
     hfield_data: wp.array[float],
@@ -268,6 +274,7 @@ def _collision_shim(
   _m.flex_plasticadr = flex_plasticadr
   _m.flex_priority = flex_priority
   _m.flex_radius = flex_radius
+  _m.flex_rigid = flex_rigid
   _m.flex_rod_box_size = flex_rod_box_size
   _m.flex_rod_edgeadr = flex_rod_edgeadr
   _m.flex_rod_edgenum = flex_rod_edgenum
@@ -310,8 +317,13 @@ def _collision_shim(
   _m.has_3d_flex = has_3d_flex
   _m.has_cylinder_geom = has_cylinder_geom
   _m.has_ellipsoid_geom = has_ellipsoid_geom
+  _m.has_flex_elem_geom_contact = has_flex_elem_geom_contact
+  _m.has_flex_flex_contact = has_flex_flex_contact
+  _m.has_flex_geom_contact = has_flex_geom_contact
   _m.has_flex_selfcollide = has_flex_selfcollide
   _m.has_plane_geom = has_plane_geom
+  _m.has_reducible_flex = has_reducible_flex
+  _m.has_reducible_flex_pair = has_reducible_flex_pair
   _m.has_sdf_geom = has_sdf_geom
   _m.hfield_adr = hfield_adr
   _m.hfield_data = hfield_data
@@ -604,6 +616,7 @@ def _collision_jax_impl(m: types.Model, d: types.Data):
       m._impl.flex_plasticadr,
       m._impl.flex_priority,
       m._impl.flex_radius,
+      m._impl.flex_rigid,
       m._impl.flex_rod_box_size,
       m._impl.flex_rod_edgeadr,
       m._impl.flex_rod_edgenum,
@@ -646,8 +659,13 @@ def _collision_jax_impl(m: types.Model, d: types.Data):
       m._impl.has_3d_flex,
       m._impl.has_cylinder_geom,
       m._impl.has_ellipsoid_geom,
+      m._impl.has_flex_elem_geom_contact,
+      m._impl.has_flex_flex_contact,
+      m._impl.has_flex_geom_contact,
       m._impl.has_flex_selfcollide,
       m._impl.has_plane_geom,
+      m._impl.has_reducible_flex,
+      m._impl.has_reducible_flex_pair,
       m._impl.has_sdf_geom,
       m.hfield_adr,
       m.hfield_data,
