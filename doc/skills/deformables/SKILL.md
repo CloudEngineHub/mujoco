@@ -499,9 +499,9 @@ extra DOFs) and returns `MjsFlex`:
 
 ```python
 # MjsBody.make_flex(name, type=None, dim=3, dof=None, count=None, cellcount=None,
-#   spacing=None, scale=None, radius=0.0, mass=1.0, inertiabox=0.005, equality=0,
-#   rigid=0, flatskin=0, elastic2d=0, pos=None, quat=None, origin=None, file=None,
-#   mesh=None, vfs=None) -> MjsFlex  (None -> count=10, cellcount=1, spacing=0.02)
+#   spacing=None, scale=None, radius=None, mass=1.0, inertiabox=0.005, equality=0,
+#   rigid=0, flatskin=None, elastic2d=None, pos=None, quat=None, origin=None,
+#   file=None, mesh=None, vfs=None, default=None) -> MjsFlex
 import mujoco, numpy as np
 spec = mujoco.MjSpec()
 spec.option.timestep, spec.option.tolerance = 0.002, 1e-6
@@ -524,9 +524,10 @@ assert np.all(np.isfinite(data.flexvert_xpos))
 
 1.  **`make_flex` traps:** **`dim` defaults to `3`** (pass `dim=2` on cloth/
     surface meshes; 3-vectors `count`, `cellcount`, `spacing`, `scale`, `pos`,
-    `origin` need len 3); **`radius` defaults to `0.0`** (`> 0` on circle rods);
-    **parent needs `name`**; set `mesh.scale`/`uservert` **before** `make_flex`
-    (never both `file=` & `mesh=`); set `flex.flatskin = False` **after** on
+    `origin` need len 3); **`radius` defaults to `None`** (inherits `0.005`
+    from `main` default; must be `> 0` on circle rods); **parent needs `name`**;
+    set `mesh.scale`/`uservert` **before** `make_flex` (never both `file=` &
+    `mesh=`); pass `flatskin=0` (or set `flex.flatskin = False` after) on
     `box`/`cylinder`/3D `grid`.
 2.  **`MjsFlex` fields:** Mirror XML except **`stressyield`** (XML `yield`;
     `flex.yield` is a `SyntaxError`!), `elastic3d` (`0`/`1`, Sec. 3.3),
@@ -582,8 +583,12 @@ Tracks A and B run on **`MJWarp` (`mujoco_warp`, `impl='warp'`)** in `float32`
     scenes (`nefc`, narrowphase, broadphase, `njmax_nnz`, causing `NaN`s);
     `nconmax >= 16384`, `njmax >= 16384`, `njmax_nnz >= 1048576` cleared
     capacity overflows on all 38 (`--measure_alloc` / `d.overflow`).
--   **Not supported:** `ipc` (including per-flex `flex_ipc` and IPC flex
-    adhesion: `flex_adhesion`, `flex_adhesionside` are CPU-only), `dof="quadratic"`, `rigid` flexes,
+-   **Not supported:** per-flex `flex_ipc` (`<contact ipc="true"/>`), IPC on
+    1D/3D or interpolated 2D flexes, IPC flex adhesion (`flex_adhesion`,
+    `flex_adhesionside` are CPU-only), and IPC with capstan friction (the
+    deprecated model-wide `<flag ipc="enable"/>` / `mjENBL_IPC` supports
+    non-interpolated `dim="2"` flexes); `dof="quadratic"`, `rigid` flexes
+    (except `dim="2"` under `integrator="discrete"` or `mjENBL_IPC`),
     volumetric interpolated self-collision (shell cages are supported),
     flex-`SDF`/`HField`, `sleep` with `discrete`/`<edge equality="true"/>`, and
     contact sensor `linvel`/`angvel`.

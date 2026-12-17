@@ -661,10 +661,12 @@ void mjXWriter::OneFlex(XMLElement* elem, const mjCFlex* flex, mjCDef* def) {
   WriteAttrTable(elastic, values, defval, kElasticityAttrs, kElasticityAttrsN);
 
   // yield strains: a single value if it gives the bending yield strain, which is the stretching
-  // yield strain for non-interpolated 1D and 2D flexes and zero otherwise
+  // yield strain for non-interpolated 1D and 2D flexes (and interpolated shells) and zero otherwise
   const double* yield = values->stressyield;
   if (yield[0] != defval->stressyield[0] || yield[1] != defval->stressyield[1]) {
-    bool has_bend = writingdefaults || ((values->dim == 1 || values->dim == 2) && nodebody.empty());
+    bool has_bend = writingdefaults ||
+                    values->elastic2d ||
+                    ((values->dim == 1 || values->dim == 2) && nodebody.empty());
     bool single   = yield[1] == (has_bend ? yield[0] : 0);
     WriteAttr(elastic, "yield", single ? 1 : 2, yield);
   }
@@ -2377,6 +2379,7 @@ void mjXWriter::Asset(XMLElement* root) {
     mjCHField*       phfield = hfields[i];
     const mjsHField* hfield  = Values<mjsHField>(phfield);
     const string&    file    = authored_ ? phfield->spec_file_ : phfield->file_;
+    const string&    texture = authored_ ? phfield->spec_texture_ : phfield->texture_;
 
     elem = InsertEnd(section, "hfield");
 
@@ -2388,6 +2391,22 @@ void mjXWriter::Asset(XMLElement* root) {
                    "content_type",
                    authored_ ? phfield->spec_content_type_ : phfield->content_type_);
       WriteAttrTxt(elem, "file", file);
+    } else if (!texture.empty()) {
+      WriteAttrTxt(elem, "texture", texture);
+      if (authored_) {
+        if (hfield->nrow > 0 || hfield->ncol > 0) {
+          WriteAttrInt(elem, "nrow", hfield->nrow);
+          WriteAttrInt(elem, "ncol", hfield->ncol);
+        }
+      } else if (hfield->nrow > 0 && hfield->ncol > 0) {
+        const mjCTexture* tex =
+            static_cast<const mjCTexture*>(model->FindObject(mjOBJ_TEXTURE, texture));
+        const mjsTexture* tval = tex ? Values<mjsTexture>(tex) : nullptr;
+        if (!tval || hfield->nrow != tval->height || hfield->ncol != tval->width) {
+          WriteAttrInt(elem, "nrow", hfield->nrow);
+          WriteAttrInt(elem, "ncol", hfield->ncol);
+        }
+      }
     } else {
       int nrow = hfield->nrow;
       int ncol = hfield->ncol;
