@@ -10,6 +10,12 @@ General
 - Enabled Clang IR profile-guided optimization (PGO) for pre-built Windows releases (~6% faster simulation, ~8%
   smaller ``mujoco.dll``).
 
+Engine
+^^^^^^
+- Added support for 0D particle flexes (``dim="0"`` on :ref:`flexcomp<body-flexcomp>` and :ref:`flex<deformable-flex>`),
+  providing sphere-cloud collision with primitives, meshes, SDFs, and other flexes, :math:`O(N)` spatial-hash self- and
+  cross-flex collision, sphere rendering in classic OpenGL and Filament, and MJWarp parity.
+
 Compiler
 ^^^^^^^^
 - Added :ref:`texture<asset-hfield-texture>` to :ref:`hfield<asset-hfield>` (``mjsHField.texture``), allowing height
@@ -17,8 +23,35 @@ Compiler
   colorization and marks, with optional :ref:`nrow<asset-hfield-nrow>` and :ref:`ncol<asset-hfield-ncol>` overrides
   (both at least 2) to evaluate the scalar field directly at a different resolution from the visual texture.
 
+Rendering
+^^^^^^^^^
+- Added ``pbr_cube``, ``pbr_cube_transparent``, and ``pbr_cube_reflect`` Filament materials so scalar PBR
+  (:ref:`metallic<asset-material-metallic>`, :ref:`roughness<asset-material-roughness>`) works with ``type="cube"``
+  base-color textures instead of silently dropping the cubemap texture.
+
+Python bindings
+^^^^^^^^^^^^^^^
+
+.. admonition:: Breaking API changes
+   :class: attention
+
+   - ``mujoco.sysid`` body-inertia helpers now raise ``ValueError`` when
+     :ref:`inertiafromgeom<compiler-inertiafromgeom>` is ``"true"`` instead of silently switching the caller's spec
+     to ``"auto"``, and ``body_inertia_param`` raises ``ValueError`` when applying its nominal parameter does not match
+     the compiled model (for example, scaled frames or posed ``<inertial>`` frames with ``InertiaType.Pseudo``).
+
+     **Migration:** Set ``inertiafromgeom="auto"`` (or ``"false"`` with an explicit ``<inertial>``) when identifying
+     body inertia.
+
 Bug fixes
 ^^^^^^^^^
+- Fixed precision loss in capsule--capsule and sphere--capsule collisions under large common translations in MuJoCo
+  (especially ``mjUSESINGLE``) and MuJoCo Warp. Previously, closest points and segment endpoints were constructed in
+  world coordinates, which could round away small gaps or overlaps and flip contact detection; closest points are now
+  solved in centered local coordinates (`mujoco_warp#2169 <https://github.com/google-deepmind/mujoco_warp/pull/2169>`__,
+  thanks to :github:user:`M-Colley`).
+- Fixed :ref:`mj_camlight` freezing ``trackcom`` and ``targetbodycom`` cameras and lights on or targeting static bodies
+  when sleep is enabled (and updated their sleep state tracking, also in MuJoCo Warp).
 - Fixed ``mujoco.sysid.apply_param_modifiers_spec`` mutating the caller's ``MjSpec`` in place and
   ``mujoco.sysid.save_results`` writing the initial spec instead of the identified parameters.
 - Stopped mapping ``newton:contactAdhesion`` (a distance) to and from :ref:`geom/adhesion<body-geom-adhesion>` (a

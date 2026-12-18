@@ -1255,7 +1255,9 @@ def put_model(mjm: mujoco.MjModel, batch_sizes: dict[str, int] | None = None) ->
     if (int(mjm.geom_contype[gi]) | int(mjm.geom_conaffinity[gi])) == 0:
       continue
     gt = int(mjm.geom_type[gi])
-    if gt == int(mujoco.mjtGeom.mjGEOM_CAPSULE):
+    if gt == int(mujoco.mjtGeom.mjGEOM_SPHERE):
+      ipc_max_ngv += 1
+    elif gt == int(mujoco.mjtGeom.mjGEOM_CAPSULE):
       ipc_max_ngv += 2
       ipc_max_nge += 1
     elif gt == int(mujoco.mjtGeom.mjGEOM_BOX):
@@ -1410,6 +1412,7 @@ def put_model(mjm: mujoco.MjModel, batch_sizes: dict[str, int] | None = None) ->
           break
   m.has_actuator_wrap = has_actuator_wrap
   m.has_actuator_dcmotor = bool(mjm.nactuator > 0 and np.any(mjm.actuator_dyntype == int(mujoco.mjtDyn.mjDYN_DCMOTOR)))
+  m.has_0d_flex = bool(mjm.nflex > 0 and np.any(mjm.flex_dim == 0))
   m.has_1d_flex = bool(mjm.nflex > 0 and np.any(mjm.flex_dim == 1))
   m.has_2d_flex = bool(mjm.nflex > 0 and np.any(mjm.flex_dim == 2))
   m.has_3d_flex = bool(mjm.nflex > 0 and np.any(mjm.flex_dim == 3))
@@ -1686,11 +1689,16 @@ def put_model(mjm: mujoco.MjModel, batch_sizes: dict[str, int] | None = None) ->
   # filter plugins for only geom plugins, drop the rest
   m.plugin, m.plugin_attr = [], []
   m.geom_plugin_index = np.full_like(mjm.geom_type, -1)
+  plugin_index = {}
 
   for i in range(len(mjm.geom_plugin)):
-    if mjm.geom_plugin[i] == -1:
+    p = int(mjm.geom_plugin[i])
+    if p == -1:
       continue
-    p = mjm.geom_plugin[i]
+    if p in plugin_index:
+      m.geom_plugin_index[i] = plugin_index[p]
+      continue
+    plugin_index[p] = len(m.plugin)
     m.geom_plugin_index[i] = len(m.plugin)
     m.plugin.append(mjm.plugin[p])
     start = mjm.plugin_attradr[p]
@@ -1704,6 +1712,9 @@ def put_model(mjm: mujoco.MjModel, batch_sizes: dict[str, int] | None = None) ->
           s = "".join(chr(int(x)) for x in current)
           attr_values.append(float(s))
           current = []
+        else:
+          # preserve positional index for unset NUL-terminated attributes
+          attr_values.append(0.0)
       else:
         current.append(v)
     if len(attr_values) > types._NPLUGINATTR:
@@ -1711,6 +1722,7 @@ def put_model(mjm: mujoco.MjModel, batch_sizes: dict[str, int] | None = None) ->
     # pad with zeros to _NPLUGINATTR
     attr_values += [0.0] * (types._NPLUGINATTR - len(attr_values))
     m.plugin_attr.append(attr_values[: types._NPLUGINATTR])
+  m.nplugin = len(m.plugin)
 
   # equality constraint addresses
   m.eq_connect_adr = np.nonzero(mjm.eq_type == types.EqType.CONNECT)[0]
