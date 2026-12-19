@@ -626,6 +626,7 @@ public enum mjtMark : int{
   mjMARK_EDGE = 1,
   mjMARK_CROSS = 2,
   mjMARK_RANDOM = 3,
+  mjMARK_CONTOUR = 4,
 }
 public enum mjtLimited : int{
   mjLIMITED_FALSE = 0,
@@ -783,7 +784,7 @@ public enum mjtVisFlag : int{
   mjVIS_FLEXSKIN = 27,
   mjVIS_BODYBVH = 28,
   mjVIS_MESHBVH = 29,
-  mjVIS_SDFITER = 30,
+  mjVIS_SDF = 30,
   mjNVISFLAG = 31,
 }
 public enum mjtRndFlag : int{
@@ -6186,6 +6187,9 @@ public unsafe struct mjvOption_ {
   public int bvh_depth;
   public int flex_layer;
   public fixed float offset[3];
+  public int sdf_axis;
+  public float sdf_position;
+  public float sdf_opacity;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -7179,6 +7183,9 @@ public static unsafe extern void mj_setState(mjModel_* m, mjData_* d, double* st
 
 [DllImport("mujoco", CallingConvention = CallingConvention.Cdecl)]
 public static unsafe extern void mj_copyState(mjModel_* m, mjData_* src, mjData_* dst, int sig);
+
+[DllImport("mujoco", CallingConvention = CallingConvention.Cdecl)]
+public static unsafe extern int mj_wake(mjModel_* m, mjData_* d, int type, int id);
 
 [DllImport("mujoco", CallingConvention = CallingConvention.Cdecl)]
 public static unsafe extern double* mj_readCtrl(mjModel_* m, mjData_* d, int id, double time, double* result, int interp);

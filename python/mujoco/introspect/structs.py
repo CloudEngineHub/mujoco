@@ -1466,7 +1466,7 @@ STRUCTS: Mapping[str, StructDecl] = dict([
              StructFieldDecl(
                  name='flg_adhesion',
                  type=ValueType(name='mjtBool'),
-                 doc='whether any geom or pair has nonzero adhesion',
+                 doc='whether any geom, pair, or 0D flex has nonzero adhesion',
              ),
              StructFieldDecl(
                  name='opt',
@@ -9567,6 +9567,20 @@ STRUCTS: Mapping[str, StructDecl] = dict([
                  doc='second color for builtin',
              ),
              StructFieldDecl(
+                 name='colors',
+                 type=PointerType(
+                     inner_type=ValueType(name='mjDoubleVec'),
+                 ),
+                 doc='multi-stop RGB color ramp (3*k values, k >= 2)',
+             ),
+             StructFieldDecl(
+                 name='stops',
+                 type=PointerType(
+                     inner_type=ValueType(name='mjDoubleVec'),
+                 ),
+                 doc='stop positions in [0, 1] matching colors (optional)',
+             ),
+             StructFieldDecl(
                  name='markrgb',
                  type=ArrayType(
                      inner_type=ValueType(name='double'),
@@ -11320,6 +11334,21 @@ STRUCTS: Mapping[str, StructDecl] = dict([
                      extents=(3,),
                  ),
                  doc='offset added to rendered positions',
+             ),
+             StructFieldDecl(
+                 name='sdf_axis',
+                 type=ValueType(name='int'),
+                 doc='SDF cross-section normal axis in local frame (0=X, 1=Y, 2=Z)',  # pylint: disable=line-too-long
+             ),
+             StructFieldDecl(
+                 name='sdf_position',
+                 type=ValueType(name='float'),
+                 doc='normalized SDF cross-section position in [0, 1]',
+             ),
+             StructFieldDecl(
+                 name='sdf_opacity',
+                 type=ValueType(name='float'),
+                 doc='SDF cross-section opacity in [0, 1]',
              ),
          ),
      )),

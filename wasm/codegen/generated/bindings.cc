@@ -2062,6 +2062,10 @@ std::string mj_versionString_wrapper() {
   return std::string(mj_versionString());
 }
 
+int mj_wake_wrapper(const MjModel& m, MjData& d, int type, int id) {
+  return mj_wake(m.get(), d.get(), type, id);
+}
+
 void mjd_inverseFD_wrapper(const MjModel& m, MjData& d, mjtNum eps, mjtBool flg_actuation, const val& DfDq, const val& DfDv, const val& DfDa, const val& DsDq, const val& DsDv, const val& DsDa, const val& DmDq) {
   UNPACK_NULLABLE_VALUE(mjtNum, DfDq);
   UNPACK_NULLABLE_VALUE(mjtNum, DfDv);
@@ -4301,7 +4305,8 @@ EMSCRIPTEN_BINDINGS(mujoco_bindings) {
     .value("mjMARK_NONE", mjMARK_NONE)
     .value("mjMARK_EDGE", mjMARK_EDGE)
     .value("mjMARK_CROSS", mjMARK_CROSS)
-    .value("mjMARK_RANDOM", mjMARK_RANDOM);
+    .value("mjMARK_RANDOM", mjMARK_RANDOM)
+    .value("mjMARK_CONTOUR", mjMARK_CONTOUR);
   enum_<mjtMeshBuiltin>("mjtMeshBuiltin")
     .value("mjMESH_BUILTIN_NONE", mjMESH_BUILTIN_NONE)
     .value("mjMESH_BUILTIN_SPHERE", mjMESH_BUILTIN_SPHERE)
@@ -4603,7 +4608,7 @@ EMSCRIPTEN_BINDINGS(mujoco_bindings) {
     .value("mjVIS_FLEXSKIN", mjVIS_FLEXSKIN)
     .value("mjVIS_BODYBVH", mjVIS_BODYBVH)
     .value("mjVIS_MESHBVH", mjVIS_MESHBVH)
-    .value("mjVIS_SDFITER", mjVIS_SDFITER)
+    .value("mjVIS_SDF", mjVIS_SDF)
     .value("mjNVISFLAG", mjNVISFLAG);
   enum_<mjtWarning>("mjtWarning")
     .value("mjWARN_INERTIA", mjWARN_INERTIA)
@@ -6232,6 +6237,7 @@ EMSCRIPTEN_BINDINGS(mujoco_bindings) {
     .property("info", &MjsText::info, &MjsText::set_info, reference());
   emscripten::class_<MjsTexture>("MjsTexture")
     .property("builtin", &MjsTexture::builtin, &MjsTexture::set_builtin)
+    .property("colors", &MjsTexture::colors, reference())
     .property("colorspace", &MjsTexture::colorspace, &MjsTexture::set_colorspace)
     .property("content_type", &MjsTexture::content_type, &MjsTexture::set_content_type, reference())
     .property("cubefiles", &MjsTexture::cubefiles, reference())
@@ -6250,6 +6256,7 @@ EMSCRIPTEN_BINDINGS(mujoco_bindings) {
     .property("random", &MjsTexture::random, &MjsTexture::set_random)
     .property("rgb1", &MjsTexture::rgb1)
     .property("rgb2", &MjsTexture::rgb2)
+    .property("stops", &MjsTexture::stops, reference())
     .property("type", &MjsTexture::type, &MjsTexture::set_type)
     .property("vflip", &MjsTexture::vflip, &MjsTexture::set_vflip)
     .property("width", &MjsTexture::width, &MjsTexture::set_width);
@@ -6387,6 +6394,9 @@ EMSCRIPTEN_BINDINGS(mujoco_bindings) {
     .property("jointgroup", &MjvOption::jointgroup)
     .property("label", &MjvOption::label, &MjvOption::set_label)
     .property("offset", &MjvOption::offset)
+    .property("sdf_axis", &MjvOption::sdf_axis, &MjvOption::set_sdf_axis)
+    .property("sdf_opacity", &MjvOption::sdf_opacity, &MjvOption::set_sdf_opacity)
+    .property("sdf_position", &MjvOption::sdf_position, &MjvOption::set_sdf_position)
     .property("sitegroup", &MjvOption::sitegroup)
     .property("skingroup", &MjvOption::skingroup)
     .property("tendongroup", &MjvOption::tendongroup);
@@ -6601,6 +6611,7 @@ EMSCRIPTEN_BINDINGS(mujoco_bindings) {
   function("mj_transmission", &mj_transmission_wrapper);
   function("mj_version", &mj_version);
   function("mj_versionString", &mj_versionString_wrapper);
+  function("mj_wake", &mj_wake_wrapper);
   function("mjd_inverseFD", &mjd_inverseFD_wrapper);
   function("mjd_quatIntegrate", &mjd_quatIntegrate_wrapper);
   function("mjd_subQuat", &mjd_subQuat_wrapper);

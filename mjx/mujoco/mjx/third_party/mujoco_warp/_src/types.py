@@ -1381,7 +1381,8 @@ class Callback:
     passive: custom passive forces, writes to ``Data.qfrc_passive``
     control: custom control laws, writes to ``Data.ctrl``
     act_dyn: custom actuator dynamics, writes to ``Data.act_dot``; runs once on a zeroed buffer
-      before built-in actuators are evaluated
+      before built-in actuators are evaluated (only ``DynType.USER`` slots are preserved; writes
+      to built-in actuator slots are overwritten)
     act_gain: custom actuator gains, writes to ``Data.actuator_force``
     act_bias: custom actuator biases, writes to ``Data.actuator_force``
     sensor: custom sensors, writes to ``Data.sensordata``
@@ -1458,7 +1459,7 @@ class Model:
     nsensor: number of sensors
     nkey: number of keyframes
     nmocap: number of mocap bodies
-    nplugin: number of plugin instances
+    nplugin: number of geom plugin instances
     nplastic: number of plastic reference elements
     nJmom: number of non-zeros in actuator_moment
     npolygonmax: maximum number of verts per polygon
@@ -1604,6 +1605,7 @@ class Model:
     flex_gap: additional contact detection buffer            (nflex,)
     flex_selfcollide: self-collision mode                    (nflex,)
     flex_activelayers: active element layers                 (nflex,)
+    flex_adhesion: peak adhesive stress (N/m^2)              (nflex,)
     flex_dim: 0: points, 1: lines, 2: triangles, 3: tetrahedra  (nflex,)
     flex_interp: interpolation (0: vertex, >0: volume, <0: shell) (nflex,)
     flex_cellnum: cell count per dimension                   (nflex, 3)
@@ -2304,6 +2306,7 @@ class Model:
   flex_gap: array("nflex", float)
   flex_selfcollide: array("nflex", int)
   flex_activelayers: array("nflex", int)
+  flex_adhesion: array("nflex", float)
   flex_dim: array("nflex", int)
   flex_interp: array("nflex", int)
   flex_cellnum: array("nflex", wp.vec3i)
@@ -3455,7 +3458,11 @@ class OptixScene:
                            instances of analytic geoms scale to their bounds (0 if unused)
     instances: OptiX instance records (nworld, nenabled geom)
     ias: instance acceleration structure over all worlds (warp_optix.Accel)
-    extent: half-size of the region each world's bounded geometry and rays occupy
+    center: world-space center of each world's cell (from mjStatistic.center)
+    extent: minimum half-size of the region each world's bounded geometry and rays occupy
+    cell_extent: current shared half-size of each world's cell on device (1,); expands to the
+                 farthest visible bounded geom or flex vertex within the float32 grid bound, so a
+                 far outlier in one world widens spacing and reduces float32 precision for siblings
     planes: enabled plane geom ids, which cast_ray intersects without the IAS
     grid: worlds per axis of the cubic world grid
     write_instances: kernel writing `instances` from the current geom poses
@@ -3471,7 +3478,9 @@ class OptixScene:
   primitive_traversable: int
   instances: wp.array2d
   ias: object
+  center: wp.vec3
   extent: float
+  cell_extent: wp.array
   planes: tuple
   grid: int
   write_instances: wp.Kernel

@@ -1322,7 +1322,10 @@ Under ``integrator="discrete"`` with ``solver="Newton"`` or ``solver="CG"``, ``o
 ``False`` (matching MuJoCo's skip in :ref:`Warmstart<soWarmstart>`): when warmstarts are enabled and dual
 :ref:`NoSlip<soNoSlip>` is disabled (including under :ref:`primalnoslip<option-flag-primalnoslip>`), ``mjw.forward``
 and ``mjw.step`` skip computing ``qacc_smooth`` (leaving it stale) and unused effective-metric factorizations, and
-start the solver directly from ``qacc_warmstart``. ``CG`` with 1D bending rods keeps computing ``qacc_smooth``. Set
+start the solver directly from ``qacc_warmstart``. ``CG`` with 1D bending rods keeps computing ``qacc_smooth``. Under
+:ref:`IPC<option-flag-ipc>` (``EnableBit.IPC``), ``opt.run_qacc_smooth = False`` still computes the initial
+pre-friction ``qacc_smooth`` for step-start broadphase and defers only the post-friction smooth solve inside ``ipc``
+(excluding ``CG`` with 1D bending rods). Set
 ``opt.run_qacc_smooth = True`` if ``qacc_smooth`` is needed. When ``qacc_smooth`` is computed
 and the 3x3-block sparse factor does not cover the metric, MuJoCo solves it directly by Cholesky whereas MJWarp keeps
 parallel Jacobi-preconditioned CG in ``eff_solve`` for non-covered 3D and articulated flexes, since serial per-world
@@ -1394,8 +1397,9 @@ Additional MJWarp-only options are available:
 - ``run_collision_detection``: use collision detection routine
 - ``run_qacc_smooth``: compute ``qacc_smooth`` and unused metric/inertia factorizations before the solver (defaults to
   ``False`` for ``integrator="discrete"``, ``True`` otherwise; applies to ``Newton`` and to ``integrator="discrete"``
-  ``CG``, except ``CG`` with 1D bending rods keeps computing ``qacc_smooth``; also ignored with non-discrete ``CG``,
-  disabled warmstart, dual NoSlip, or zero ``njmax`` or ``iterations``)
+  ``CG``, except ``CG`` with 1D bending rods keeps computing ``qacc_smooth``; under ``EnableBit.IPC``, ``False`` still
+  computes pre-friction ``qacc_smooth`` for broadphase and defers only the post-friction smooth solve inside ``ipc``;
+  also ignored with non-discrete ``CG``, disabled warmstart, dual NoSlip, or zero ``njmax`` or ``iterations``)
 - ``contact_sensor_maxmatch``: maximum number of contacts for contact sensor matching criteria
 - ``warn_overflow``: warn if simulation overflow is encountered
 - ``deterministic``: bitmask for :ref:`deterministic execution <mjwDeterminism>`
@@ -1514,7 +1518,7 @@ The following callbacks are available:
      - Custom passive forces, writes to ``Data.qfrc_passive``
    * - ``act_dyn``
      - Custom actuator dynamics, writes to ``Data.act_dot``; runs once on a zeroed buffer before built-in actuators are
-       evaluated
+       evaluated (only ``DynType.USER`` slots are preserved; writes to built-in actuator slots are overwritten)
    * - ``act_gain``
      - Custom actuator gains, writes to ``Data.actuator_force``
    * - ``act_bias``

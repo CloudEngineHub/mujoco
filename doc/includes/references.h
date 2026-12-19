@@ -731,7 +731,7 @@ typedef struct mjModel_ {
 
   mjtBool flg_gravcomp;           // whether any body has nonzero gravcomp
   mjtBool flg_surfacevel;         // whether any geom has nonzero surfacevel
-  mjtBool flg_adhesion;           // whether any geom or pair has nonzero adhesion
+  mjtBool flg_adhesion;           // whether any geom, pair, or 0D flex has nonzero adhesion
 
   // ------------------------------- options and statistics
 
@@ -1765,18 +1765,7 @@ typedef struct mjrfRenderRequest_ {
   mjrRect viewport;               // viewport (rect area) into which to render
   mjrfRenderTarget* target;       // target used for rendering (or nullptr for window rendering)
   int draw_mode;                  // method to use for drawing objects [mjrDrawMode]
-  mjtBool post_processing;        // enable post processing, enabled by default
-  mjtBool reflections;            // enable reflections, enabled by default
-  mjtBool shadows;                // enable shadows, enabled by default
-  mjtBool skybox;                 // enable skybox rendering, enabled by default
-  mjtBool haze;                   // enable horizon haze, enabled by default
-
-  // The headlight is a directional light aligned with this request's camera. It
-  // is a property of the request rather than of the scene, so that a scene
-  // rendered from several cameras is not lit by any one of them.
-  mjtBool headlight;              // enable the headlight, disabled by default
-  float headlight_color[3];       // headlight color, RGB
-  float headlight_intensity;      // headlight intensity, in lux
+  mjrfRenderOpts render_opts;     // additional rendering options [mjrfRenderOpts]
 } mjrfRenderRequest;
 typedef struct mjrfReadPixelsRequest_ {
   mjrfRenderTarget* target;       // render target from which to read the image pixels
@@ -1917,7 +1906,8 @@ typedef enum mjtMark {             // mark type for procedural textures
   mjMARK_NONE = 0,                 // no mark
   mjMARK_EDGE,                     // edges
   mjMARK_CROSS,                    // cross
-  mjMARK_RANDOM                    // random dots
+  mjMARK_RANDOM,                   // random dots
+  mjMARK_CONTOUR                   // iso-value contour lines
 } mjtMark;
 typedef enum mjtLimited {          // type of limit specification
   mjLIMITED_FALSE = 0,             // not limited
@@ -2411,6 +2401,8 @@ typedef struct mjsTexture_ {       // texture specification
   mjtMark mark;                    // mark type
   double rgb1[3];                  // first color for builtin
   double rgb2[3];                  // second color for builtin
+  mjDoubleVec* colors;             // multi-stop RGB color ramp (3*k values, k >= 2)
+  mjDoubleVec* stops;              // stop positions in [0, 1] matching colors (optional)
   double markrgb[3];               // mark color
   double random;                   // probability of random dots
   int height;                      // height in pixels (square for cube and skybox)
@@ -3505,7 +3497,7 @@ typedef enum mjtVisFlag_ {        // flags enabling model element visualization
   mjVIS_FLEXSKIN,                 // flex smooth skin (disables the rest)
   mjVIS_BODYBVH,                  // body bounding volume hierarchy
   mjVIS_MESHBVH,                  // mesh bounding volume hierarchy
-  mjVIS_SDFITER,                  // iterations of SDF gradient descent
+  mjVIS_SDF,                      // SDF cross-section
 
   mjNVISFLAG                      // number of visualization flags
 } mjtVisFlag;
@@ -3646,6 +3638,9 @@ typedef struct mjvOption_ {          // abstract visualization options
   int      bvh_depth;                // depth of the bounding volume hierarchy to be visualized
   int      flex_layer;               // element layer to be visualized for 3D flex
   float    offset[3];                // offset added to rendered positions
+  int      sdf_axis;                 // SDF cross-section normal axis in local frame (0=X, 1=Y, 2=Z)
+  float    sdf_position;             // normalized SDF cross-section position in [0, 1]
+  float    sdf_opacity;              // SDF cross-section opacity in [0, 1]
 } mjvOption;
 typedef struct mjvScene_ {        // abstract scene passed to OpenGL renderer
   // abstract geoms
@@ -3868,7 +3863,7 @@ const char* mjVISSTRING[mjNVISFLAG][3] = {
   {"Flex Skin",       "1", ""},
   {"Body Tree",       "0", "`"},
   {"Mesh Tree",       "0", "\\"},
-  {"SDF iters",       "0", ""}
+  {"SDF",             "0", ""}
 };
 const char* mjRNDSTRING[mjNRNDFLAG][3] = {
   {"Shadow",          "1", "S"},
@@ -3964,8 +3959,6 @@ void mjrf_removeSceneLight(mjrfScene* scene, mjrfLight* light);
 void mjrf_addSceneRenderable(mjrfScene* scene, mjrfRenderable* renderable);
 void mjrf_removeSceneRenderable(mjrfScene* scene, mjrfRenderable* renderable);
 void mjrf_setSceneSkybox(mjrfScene* scene, const mjrfTexture* texture);
-void mjrf_configureSceneFromModel(mjrfScene* scene, const mjModel* model);
-void mjrf_setSceneMsaa(mjrfScene* scene, int samples);
 void mjrf_defaultLightParams(mjrfLightParams* params);
 mjrfLight* mjrf_createLight(mjrfContext* ctx, const mjrfLightParams* params);
 void mjrf_destroyLight(mjrfLight* light);
@@ -4135,6 +4128,7 @@ void mj_extractState(const mjModel* m, const mjtNum* src, int srcsig,
                      mjtNum* dst, int dstsig);
 void mj_setState(const mjModel* m, mjData* d, const mjtNum* state, int sig);
 void mj_copyState(const mjModel* m, const mjData* src, mjData* dst, int sig);
+int mj_wake(const mjModel* m, mjData* d, int type, int id);
 const mjtNum* mj_readCtrl(const mjModel* m, const mjData* d, int id, mjtNum time,
                           mjtNum* result, int interp);
 const mjtNum* mj_readSensor(const mjModel* m, const mjData* d, int id, mjtNum time,

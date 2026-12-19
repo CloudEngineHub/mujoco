@@ -46,8 +46,6 @@ SceneBridge::SceneBridge(mjrfContext* ctx, mjrfScene* scene,
   model_resources_ = std::make_unique<ModelResources>(model, ctx_);
   scene_objects_ = std::make_unique<SceneObjects>(ctx_);
 
-  mjrf_configureSceneFromModel(scene_, model);
-
   auto clear_color = ReadElement(model, "filament.clear_color",
                                  filament::math::float4(0, 0, 0, 1));
   mjrf_setClearColor(ctx_, &clear_color[0]);
@@ -224,11 +222,12 @@ void SceneBridge::Update(const mjrRect& viewport, const mjvScene* scene) {
 
   // The headlight is a render request option rather than a scene light; record
   // its state here for GetHeadlight().
-  headlight_enabled_ = false;
+  headlight_color_[0] = 0.f;
+  headlight_color_[1] = 0.f;
+  headlight_color_[2] = 0.f;
   for (int i = 0; i < scene->nlight; ++i) {
     const mjvLight& scene_light = scene->lights[i];
     if (scene_light.id < 0 && scene_light.headlight) {
-      headlight_enabled_ = true;
       headlight_color_[0] = scene_light.diffuse[0];
       headlight_color_[1] = scene_light.diffuse[1];
       headlight_color_[2] = scene_light.diffuse[2];
