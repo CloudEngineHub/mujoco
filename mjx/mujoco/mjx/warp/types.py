@@ -415,6 +415,7 @@ class ModelWarp(PyTreeNode):
   flex_gap: np.ndarray
   flex_geom_id: np.ndarray
   flex_interp_assemblable: bool
+  flex_ipc: np.ndarray
   flex_margin: np.ndarray
   flex_node: np.ndarray
   flex_plane_id: np.ndarray
@@ -455,6 +456,10 @@ class ModelWarp(PyTreeNode):
   flex_vertflexid: np.ndarray
   flex_vertnode: np.ndarray
   flex_vertweight: np.ndarray
+  flex_visc_dof_vert: np.ndarray
+  flex_visc_dof_vertadr: np.ndarray
+  flex_visc_dof_vertnum: np.ndarray
+  flex_viscosity: np.ndarray
   flex_yield: np.ndarray
   flexedge_J_colind: np.ndarray
   flexedge_J_rowadr: np.ndarray
@@ -492,12 +497,15 @@ class ModelWarp(PyTreeNode):
   has_flex_flex_collide: bool
   has_flex_flex_contact: bool
   has_flex_geom_contact: bool
+  has_flex_ipc: bool
   has_flex_rod_box: bool
   has_flex_selfcollide: bool
   has_flex_snh: bool
   has_flex_stiff: bool
+  has_flex_viscosity: bool
   has_fluid: bool
   has_h_perm: bool
+  has_non_ipc_2d_flex: bool
   has_non_simple_flex: bool
   has_plane_geom: bool
   has_reducible_flex: bool
@@ -585,6 +593,8 @@ class ModelWarp(PyTreeNode):
   nflexshelldata: int
   nflexstiffness: int
   nflexvert: int
+  nflexviscdof: int
+  nflexviscdofvert: int
   nmaxcondim: int
   nmaxpyramid: int
   nmeshdegmax: int
@@ -1438,6 +1448,7 @@ _NDIM = {
         'flex_geom_id': 1,
         'flex_interp': 1,
         'flex_interp_assemblable': 0,
+        'flex_ipc': 1,
         'flex_margin': 1,
         'flex_node': 2,
         'flex_node0': 2,
@@ -1485,6 +1496,10 @@ _NDIM = {
         'flex_vertnode': 2,
         'flex_vertnum': 1,
         'flex_vertweight': 2,
+        'flex_visc_dof_vert': 1,
+        'flex_visc_dof_vertadr': 1,
+        'flex_visc_dof_vertnum': 1,
+        'flex_viscosity': 1,
         'flex_yield': 2,
         'flexedge_J_colind': 1,
         'flexedge_J_rowadr': 1,
@@ -1545,12 +1560,15 @@ _NDIM = {
         'has_flex_flex_collide': 0,
         'has_flex_flex_contact': 0,
         'has_flex_geom_contact': 0,
+        'has_flex_ipc': 0,
         'has_flex_rod_box': 0,
         'has_flex_selfcollide': 0,
         'has_flex_snh': 0,
         'has_flex_stiff': 0,
+        'has_flex_viscosity': 0,
         'has_fluid': 0,
         'has_h_perm': 0,
+        'has_non_ipc_2d_flex': 0,
         'has_non_simple_flex': 0,
         'has_plane_geom': 0,
         'has_reducible_flex': 0,
@@ -1712,6 +1730,8 @@ _NDIM = {
         'nflexshelldata': 0,
         'nflexstiffness': 0,
         'nflexvert': 0,
+        'nflexviscdof': 0,
+        'nflexviscdofvert': 0,
         'ngeom': 0,
         'nhfield': 0,
         'nhfielddata': 0,
@@ -2456,6 +2476,7 @@ _BATCH_DIM = {
         'flex_geom_id': False,
         'flex_interp': False,
         'flex_interp_assemblable': False,
+        'flex_ipc': False,
         'flex_margin': False,
         'flex_node': False,
         'flex_node0': False,
@@ -2503,6 +2524,10 @@ _BATCH_DIM = {
         'flex_vertnode': False,
         'flex_vertnum': False,
         'flex_vertweight': False,
+        'flex_visc_dof_vert': False,
+        'flex_visc_dof_vertadr': False,
+        'flex_visc_dof_vertnum': False,
+        'flex_viscosity': False,
         'flex_yield': False,
         'flexedge_J_colind': False,
         'flexedge_J_rowadr': False,
@@ -2563,12 +2588,15 @@ _BATCH_DIM = {
         'has_flex_flex_collide': False,
         'has_flex_flex_contact': False,
         'has_flex_geom_contact': False,
+        'has_flex_ipc': False,
         'has_flex_rod_box': False,
         'has_flex_selfcollide': False,
         'has_flex_snh': False,
         'has_flex_stiff': False,
+        'has_flex_viscosity': False,
         'has_fluid': False,
         'has_h_perm': False,
+        'has_non_ipc_2d_flex': False,
         'has_non_simple_flex': False,
         'has_plane_geom': False,
         'has_reducible_flex': False,
@@ -2730,6 +2758,8 @@ _BATCH_DIM = {
         'nflexshelldata': False,
         'nflexstiffness': False,
         'nflexvert': False,
+        'nflexviscdof': False,
+        'nflexviscdofvert': False,
         'ngeom': False,
         'nhfield': False,
         'nhfielddata': False,

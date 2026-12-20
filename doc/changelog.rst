@@ -28,6 +28,10 @@ Engine
 
 Compiler
 ^^^^^^^^
+- Added :ref:`texture<asset-hfield-texture>` to :ref:`hfield<asset-hfield>` (``mjsHField.texture``), allowing height
+  fields to source float32 elevation data directly from 2D :ref:`builtin textures<asset-texture>` before RGB
+  colorization and marks, with optional :ref:`nrow<asset-hfield-nrow>` and :ref:`ncol<asset-hfield-ncol>` overrides
+  (both at least 2) to evaluate the scalar field directly at a different resolution from the visual texture.
 - Added :ref:`colors<asset-texture-colors>` and :ref:`stops<asset-texture-stops>` (interpolated in Oklab) plus
   ``mark="contour"`` (:ref:`mjMARK_CONTOUR<mjtMark>`) to procedural :ref:`textures<asset-texture>`
   (``mjsTexture.colors``, ``mjsTexture.stops``), supporting multi-stop color ramps and iso-value contour lines across
@@ -49,10 +53,29 @@ Compiler
      .. raw:: html
 
         <div style="clear: both;"></div>
-- Added :ref:`texture<asset-hfield-texture>` to :ref:`hfield<asset-hfield>` (``mjsHField.texture``), allowing height
-  fields to source float32 elevation data directly from 2D :ref:`builtin textures<asset-texture>` before RGB
-  colorization and marks, with optional :ref:`nrow<asset-hfield-nrow>` and :ref:`ncol<asset-hfield-ncol>` overrides
-  (both at least 2) to evaluate the scalar field directly at a different resolution from the visual texture.
+- Added twelve procedural :ref:`texture builtins<asset-texture-builtin>` (``perlin``, ``waves``, ``pyramid``, ``ramp``,
+  ``dome``, ``voronoi``, ``voronoiedge``, ``voronoicell``, ``dunes``, ``brick``, ``craters``, ``uniform``) and shared
+  pattern controls (:ref:`frequency<asset-texture-frequency>`, :ref:`seed<asset-texture-seed>`,
+  :ref:`warp<asset-texture-warp>`, :ref:`clip<asset-texture-clip>`, :ref:`power<asset-texture-power>`,
+  :ref:`levels<asset-texture-levels>`, :ref:`softness<asset-texture-softness>`, :ref:`invert<asset-texture-invert>`,
+  :ref:`params<asset-texture-params>`) on ``mjsTexture``; ``warp``, ``clip``, ``power``, ``levels``, ``softness``, and
+  ``invert`` also apply to existing ``gradient``, ``checker``, and ``flat`` builtins. When exported to
+  ``<hfield texture="...">``, repeating procedural builtins sample inclusively at
+  ``c / (ncol - 1)``, ``r / (nrow - 1)`` (while keeping their 2D textures half-open) so adjacent integer-frequency
+  tiles stitch without edge drift. See
+  `model/texture/ <https://github.com/google-deepmind/mujoco/tree/main/model/texture/>`__ for example models.
+
+  .. image:: https://www.gstatic.com/mujoco/model/texture/procedural_builtins_light.png
+     :width: 98%
+     :align: center
+     :class: only-light
+     :target: https://github.com/google-deepmind/mujoco/blob/main/model/texture/procedural_builtins.xml
+
+  .. image:: https://www.gstatic.com/mujoco/model/texture/procedural_builtins_dark.png
+     :width: 98%
+     :align: center
+     :class: only-dark
+     :target: https://github.com/google-deepmind/mujoco/blob/main/model/texture/procedural_builtins.xml
 
 Rendering
 ^^^^^^^^^
@@ -85,6 +108,15 @@ Rendering
 
 Studio
 ^^^^^^
+- Unified INI settings persistence across C++ Studio and Python ``studio_app``, adding ``--ini_path`` and
+  ``--default_ini_path`` CLI flags (and matching ``App::Config``, ``LauncherConfig``, and ``studio_app.Config`` fields)
+  and renaming the default user config file from ``~/.mujoco.ini`` to ``~/.mujoco_studio.ini``. Passing an empty
+  ``ini_path`` now disables user-file reads and writes in both apps, ``default_ini_path`` provides a read-only fallback
+  layout loaded when no user file exists or after **View → Reset Config**, and both apps share window layout, theme,
+  thread count, plugin visibility, and collapsing-header state.
+
+  **Migration:** Move ``~/.mujoco.ini`` to ``~/.mujoco_studio.ini`` to carry over an existing saved Studio layout and
+  theme.
 - Added textured SDF cross-section visualization to Studio (toggled via ``SDF`` in Visualization Flags, with axis,
   plane position, and opacity controls in the Visualization panel), supporting both ``mjGEOM_SDF`` geoms and
   octree-compiled meshes, and added ``sdf_axis``, ``sdf_position``, and ``sdf_opacity`` to :ref:`mjvOption`.

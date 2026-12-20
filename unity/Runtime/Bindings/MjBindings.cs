@@ -620,6 +620,18 @@ public enum mjtBuiltin : int{
   mjBUILTIN_GRADIENT = 1,
   mjBUILTIN_CHECKER = 2,
   mjBUILTIN_FLAT = 3,
+  mjBUILTIN_PERLIN = 4,
+  mjBUILTIN_WAVES = 5,
+  mjBUILTIN_PYRAMID = 6,
+  mjBUILTIN_RAMP = 7,
+  mjBUILTIN_DOME = 8,
+  mjBUILTIN_VORONOI = 9,
+  mjBUILTIN_VORONOI_EDGE = 10,
+  mjBUILTIN_VORONOI_CELL = 11,
+  mjBUILTIN_DUNES = 12,
+  mjBUILTIN_BRICK = 13,
+  mjBUILTIN_CRATERS = 14,
+  mjBUILTIN_UNIFORM = 15,
 }
 public enum mjtMark : int{
   mjMARK_NONE = 0,
@@ -1446,6 +1458,7 @@ public unsafe struct mjModel_ {
   public double* flex_bending;
   public int* efmC_perm;
   public double* flex_damping;
+  public double* flex_viscosity;
   public double* flex_yield;
   public double* flex_edgestiffness;
   public double* flex_edgedamping;
@@ -5833,6 +5846,7 @@ public unsafe struct mjData_ {
   public int nefmK;
   public int nefmcon;
   public int nefmconK;
+  public int nefmvisc;
   public int nefmT;
   public int nefmA;
   public int nefmdof;
@@ -6028,6 +6042,8 @@ public unsafe struct mjData_ {
   public int* efm_con_ind;
   public double* efm_con_val;
   public double* efm_conK;
+  public int* efm_visc_ind;
+  public double* efm_visc_val;
   public double* efm_L;
   public double* efc_b;
   public double* iefc_aref;

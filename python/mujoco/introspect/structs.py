@@ -3275,6 +3275,14 @@ STRUCTS: Mapping[str, StructDecl] = dict([
                  array_extent=('nflex',),
              ),
              StructFieldDecl(
+                 name='flex_viscosity',
+                 type=PointerType(
+                     inner_type=ValueType(name='mjtNum'),
+                 ),
+                 doc='SPH dynamic viscosity (dim=0 only)',
+                 array_extent=('nflex',),
+             ),
+             StructFieldDecl(
                  name='flex_yield',
                  type=PointerType(
                      inner_type=ValueType(name='mjtNum'),
@@ -5937,6 +5945,11 @@ STRUCTS: Mapping[str, StructDecl] = dict([
                  doc='size of efm_conK (packed aggregated contact CSR)',
              ),
              StructFieldDecl(
+                 name='nefmvisc',
+                 type=ValueType(name='int'),
+                 doc='packed length of the 0D SPH viscosity rank-1 rows',
+             ),
+             StructFieldDecl(
                  name='nefmT',
                  type=ValueType(name='int'),
                  doc='number of tendons with terms in the metric',
@@ -7442,6 +7455,22 @@ STRUCTS: Mapping[str, StructDecl] = dict([
                  ),
                  doc='packed aggregated contact lower-triangle CSR',
                  array_extent=('nefmconK',),
+             ),
+             StructFieldDecl(
+                 name='efm_visc_ind',
+                 type=PointerType(
+                     inner_type=ValueType(name='int'),
+                 ),
+                 doc='0D SPH viscosity rows, packed [nnz, colind...]',
+                 array_extent=('nefmvisc',),
+             ),
+             StructFieldDecl(
+                 name='efm_visc_val',
+                 type=PointerType(
+                     inner_type=ValueType(name='mjtNum'),
+                 ),
+                 doc='0D SPH viscosity rows, packed [coeff, val...]',
+                 array_extent=('nefmvisc',),
              ),
              StructFieldDecl(
                  name='efm_L',
@@ -9079,6 +9108,11 @@ STRUCTS: Mapping[str, StructDecl] = dict([
                  doc="Rayleigh's damping",
              ),
              StructFieldDecl(
+                 name='viscosity',
+                 type=ValueType(name='double'),
+                 doc='SPH dynamic viscosity (dim=0 only)',
+             ),
+             StructFieldDecl(
                  name='thickness',
                  type=ValueType(name='double'),
                  doc='thickness (2D only)',
@@ -9592,6 +9626,59 @@ STRUCTS: Mapping[str, StructDecl] = dict([
                  name='random',
                  type=ValueType(name='double'),
                  doc='probability of random dots',
+             ),
+             StructFieldDecl(
+                 name='frequency',
+                 type=ArrayType(
+                     inner_type=ValueType(name='double'),
+                     extents=(2,),
+                 ),
+                 doc='spatial cycles per texture in (u, v)',
+             ),
+             StructFieldDecl(
+                 name='seed',
+                 type=ValueType(name='int'),
+                 doc='random seed for stochastic builtins and warp',
+             ),
+             StructFieldDecl(
+                 name='warp',
+                 type=ValueType(name='double'),
+                 doc='periodic domain warp strength in cycles (0: off)',
+             ),
+             StructFieldDecl(
+                 name='clip',
+                 type=ArrayType(
+                     inner_type=ValueType(name='double'),
+                     extents=(2,),
+                 ),
+                 doc='input scalar clamp window [lo, hi] mapped to [0, 1]',
+             ),
+             StructFieldDecl(
+                 name='power',
+                 type=ValueType(name='double'),
+                 doc='gamma exponent applied to scalar field (t -> t^power)',
+             ),
+             StructFieldDecl(
+                 name='levels',
+                 type=ValueType(name='int'),
+                 doc='quantization level count (0: off, >= 2)',
+             ),
+             StructFieldDecl(
+                 name='softness',
+                 type=ValueType(name='double'),
+                 doc='smoothstep transition width for levels in [0, 1]',
+             ),
+             StructFieldDecl(
+                 name='invert',
+                 type=ValueType(name='mjtBool'),
+                 doc='invert scalar field (t -> 1 - t)',
+             ),
+             StructFieldDecl(
+                 name='params',
+                 type=PointerType(
+                     inner_type=ValueType(name='mjDoubleVec'),
+                 ),
+                 doc='builtin-specific parameters (optional)',
              ),
              StructFieldDecl(
                  name='height',

@@ -428,8 +428,9 @@ class LoadModelEvent(Event):
 
   Errors: a model file that fails to load is logged and the previous model
   stays (with no previous model, Reload retries the file); an error raised by a
-  plugin handler propagates like any handler's (once the plugin has been
-  hot-reloaded it is logged instead).
+  plugin handler propagates unless Studio is watching that plugin for
+  hot reload. In that case a failed handler consumes the event so the default
+  file loader does not take over.
 
   Note:
     Pair the sim plugin with a ``ViewerPlugin`` whose controls send it events
@@ -752,7 +753,7 @@ class HostGuiEvent(Event):
   """Lifecycle event dispatched after BuildGuiEvent to host plugin GUIs.
 
   Handlers should pair `Begin*`/`End*` and `Push*`/`Pop*` calls in straight-line
-  code around `build(gui)`, not in `try`/`finally`: if a hot-reloaded plugin
+  code around `build(gui)`, not in `try`/`finally`: if a watched plugin
   raises while it builds, the viewer closes everything left open in the frame.
 
   Attributes:
@@ -875,8 +876,8 @@ def describe_exception(ex: BaseException | None) -> str:
 class HotReloadEvent(Event):
   """Dispatched after plugins are hot-reloaded (see ``hot_reload.py``).
 
-  The plugin instances are kept and only their class is replaced, so their
-  state survives. Handling this event is optional, but it gives plugins a hook
+  Studio keeps each instance and replaces its class only if the defining
+  module reloads. Handling this event is optional, but it gives plugins a hook
   to reconcile state after a live code swap — for example, initializing newly
   added mutable attributes that ``__init__`` would create, recomputing cached
   IDs or lookup tables, migrating or clearing buffers whose shape changed, or
@@ -888,7 +889,7 @@ class HotReloadEvent(Event):
           ...
 
   Attributes:
-    plugins: The plugin instances whose class was replaced.
+    plugins: Instances whose class or explicitly watched modules changed.
   """
 
   plugins: tuple[Any, ...]
@@ -911,13 +912,19 @@ class ReloadStatusEvent(Event):
   For code that shows the outcome somewhere other than the log (a status page,
   an editor, an agent). Viewer and sim plugins all receive every status, so one
   handler in one plugin is enough. A status holds until the next one with the
-  same ``name``: ``OK`` after ``FAILED`` means the problem is fixed.
+  same ``name``: a module's ``OK`` also clears its handler failures, while an
+  ``OK`` with a nonempty ``handler`` clears only that handler's failure.
 
   * **Plugin modules** (with hot reload on): ``FAILED`` when reloading a saved
-    module raised, or a handler of one of its reloaded plugins raised (once per
-    handler and reload); ``RESTART_REQUIRED`` when a framework module was
-    edited, or a plugin class was renamed, removed or changed in a way that
-    cannot be swapped in.
+    module raised; ``RESTART_REQUIRED`` when a framework module was edited,
+    or a plugin class was renamed, removed or changed in a way that cannot be
+    swapped in.
+  * **Watched plugins**: ``FAILED`` when a handler or hosted GUI raises, under
+    the plugin's module name with ``handler`` set. Each handler is reported
+    once per reload, except ``LoadModelEvent`` handlers, which report again
+    when the traceback changes and report ``OK`` when a later call returns
+    ``True``. After an external module reloads, a failed handler or panel
+    reports ``OK`` only when its retry succeeds.
   * **The model** (hot reload on or off): each time ``ViewerHandle`` loads a
     model file, reported under the name ``ReloadStatusEvent.MODEL``. A model
     that a sim plugin builds in Python is not reported.
@@ -936,6 +943,8 @@ class ReloadStatusEvent(Event):
     name: The module's name, or ``MODEL`` for the model file.
     status: How it went.
     details: The error or the reason; empty for ``OK``.
+    handler: Qualified handler or hosted GUI name for runtime events. Empty
+      for module and model file loads.
   """
 
   MODEL: ClassVar[str] = '<model>'
@@ -943,6 +952,7 @@ class ReloadStatusEvent(Event):
   name: str
   status: ReloadStatus
   details: str = ''
+  handler: str = ''
 
 
 # ---------------------------------------------------------------------------

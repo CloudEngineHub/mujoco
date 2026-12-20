@@ -15,7 +15,7 @@
 import dataclasses
 import enum
 import operator
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 import mujoco
 import numpy as np
@@ -1606,6 +1606,7 @@ class Model:
     flex_selfcollide: self-collision mode                    (nflex,)
     flex_activelayers: active element layers                 (nflex,)
     flex_adhesion: peak adhesive stress (N/m^2)              (nflex,)
+    flex_ipc: enable IPC for this flex (0:no, 1:yes)         (nflex,)
     flex_dim: 0: points, 1: lines, 2: triangles, 3: tetrahedra  (nflex,)
     flex_interp: interpolation (0: vertex, >0: volume, <0: shell) (nflex,)
     flex_cellnum: cell count per dimension                   (nflex, 3)
@@ -1653,6 +1654,7 @@ class Model:
     flex_stiffness: finite element stiffness matrix          (nflexstiffness,)
     flex_bending: bending stiffness                          (nflexbending,)
     flex_damping: Rayleigh's damping coefficient             (nflex,)
+    flex_viscosity: SPH dynamic viscosity (dim=0 only)       (nflex,)
     flex_yield: plastic yield strain (stretch, bend; 0: elastic) (nflex, 2)
     flex_edgestiffness: edge stiffness                       (nflex,)
     flex_edgedamping: edge damping                           (nflex,)
@@ -1892,6 +1894,7 @@ class Model:
     has_flex_edge_stiff_damp: whether any non-rigid flex has edge stiffness or damping at put_model
     has_flex_elasticity: whether any non-interpolated flex has element stiffness at put_model
     has_flex_2d_bending: whether any non-interpolated 2D flex has bending data at put_model
+    has_flex_viscosity: whether any non-rigid dim=0 flex has positive SPH viscosity
     has_flex_stiff: whether any flex contributes elastic stiffness
     has_tendon_stiffness: whether any tendon has positive stiffness
     has_tendon_damping: whether any tendon has positive damping
@@ -1915,6 +1918,8 @@ class Model:
     has_0d_flex: whether the model contains 0D particle flexes
     has_1d_flex: whether the model contains 1D flexes
     has_2d_flex: whether the model contains 2D flexes
+    has_flex_ipc: whether any flex enables per-flex IPC contact
+    has_non_ipc_2d_flex: whether any 2D flex does not enable per-flex IPC contact
     has_3d_flex: whether the model contains 3D flexes
     has_reducible_flex: whether the model contains rigid or interpolated flexes
     has_reducible_flex_pair: whether a reducible flex-flex or self-collision pair can occur
@@ -2101,6 +2106,11 @@ class Model:
     flex_vert_rodelem: incident local element index per flex vertex         (nflexvert,)
     ncapblock: number of tendons with frictional bends
     capblock_tendonid: tendon id of capstan block                           (ncapblock,)
+    nflexviscdof: nv when viscous dim=0 flexes exist, else 0
+    nflexviscdofvert: entries in DOF -> viscous flex vertex CSR map
+    flex_visc_dof_vertadr: CSR start index per DOF into flex_visc_dof_vert  (nflexviscdof,)
+    flex_visc_dof_vertnum: number of viscous vertices affected by each DOF  (nflexviscdof,)
+    flex_visc_dof_vert: sorted viscous vertex ids affected by each DOF      (nflexviscdofvert,)
   """
 
   nq: int
@@ -2307,6 +2317,7 @@ class Model:
   flex_selfcollide: array("nflex", int)
   flex_activelayers: array("nflex", int)
   flex_adhesion: array("nflex", float)
+  flex_ipc: array("nflex", bool)
   flex_dim: array("nflex", int)
   flex_interp: array("nflex", int)
   flex_cellnum: array("nflex", wp.vec3i)
@@ -2354,6 +2365,7 @@ class Model:
   flex_stiffness: array("nflexstiffness", float)
   flex_bending: array("nflexbending", float)
   flex_damping: array("nflex", float)
+  flex_viscosity: array("nflex", float)
   flex_yield: array("nflex", wp.vec2)
   flex_edgestiffness: array("nflex", float)
   flex_edgedamping: array("nflex", float)
@@ -2588,6 +2600,7 @@ class Model:
   has_flex_edge_stiff_damp: bool
   has_flex_elasticity: bool
   has_flex_2d_bending: bool
+  has_flex_viscosity: bool
   has_flex_stiff: bool
   has_tendon_stiffness: bool
   has_tendon_damping: bool
@@ -2611,6 +2624,8 @@ class Model:
   has_0d_flex: bool
   has_1d_flex: bool
   has_2d_flex: bool
+  has_flex_ipc: bool
+  has_non_ipc_2d_flex: bool
   has_3d_flex: bool
   has_reducible_flex: bool
   has_reducible_flex_pair: bool
@@ -2782,6 +2797,11 @@ class Model:
   flex_vert_rodelem: array("nflexvert", int)
   ncapblock: int
   capblock_tendonid: array("ncapblock", int)
+  nflexviscdof: int
+  nflexviscdofvert: int
+  flex_visc_dof_vertadr: array("nflexviscdof", int)
+  flex_visc_dof_vertnum: array("nflexviscdof", int)
+  flex_visc_dof_vert: array("nflexviscdofvert", int)
 
 
 class ContactType(enum.IntFlag):
@@ -3370,6 +3390,7 @@ class InverseContext:
   # discrete integrator effective-metric scratch (see SolverContext)
   efm_con: Optional[tuple] = None
   flex_scratch: Optional[tuple] = None
+  visc_state: Optional[Any] = None
   tw_diag: Optional[wp.array] = None
 
 
@@ -3407,6 +3428,7 @@ class SolverContext:
   # inside wp.capture_while where memory cannot be allocated (None otherwise)
   efm_con: Optional[tuple] = None
   flex_scratch: Optional[tuple] = None
+  visc_state: Optional[Any] = None
   solve_ld_scratch: Optional[wp.array] = None
   tw_diag: Optional[wp.array] = None
   tree_blk_val: Optional[wp.array] = None
