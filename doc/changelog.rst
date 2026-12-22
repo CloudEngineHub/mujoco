@@ -82,6 +82,18 @@ Rendering
 .. admonition:: Breaking API changes
    :class: attention
 
+   - :ref:`mj_loadTexture` now takes a nullable ``mjtSize* nbytes`` out-parameter and returns embedded/by-reference
+     KTX textures with ``width = height = 0`` (a 1D ``(nbytes,)`` NumPy array in Python) rather than packing bytes into
+     ``width = size, height = 1, nchannel = 1``. Embedded KTX textures in :ref:`mjModel` now use the same raw
+     representation (``tex_width == tex_height == 0`` with byte count in ``tex_datanum``), and ``embed="true"`` on KTX
+     textures is now deprecated (it embeds raw bytes with a compile warning and will become an error in a future
+     release).
+
+     **Migration:** Pass a ``mjtSize*`` (or ``NULL``) argument to :ref:`mj_loadTexture` after ``data``. For raw
+     embedded or KTX textures (``tex_width == tex_height == 0``), read byte counts from ``mjModel.tex_datanum`` (or
+     ``nbytes``) instead of ``tex_width * tex_height * tex_nchannel``. Replace ``embed="true"`` on KTX textures with
+     ``embed="raw"`` or ``embed="auto"``.
+
    - Replaced the individual rendering options on :ref:`mjrfRenderRequest` (``post_processing``, ``reflections``,
      ``shadows``, ``skybox``, ``haze``, ``headlight``, ``headlight_color``, and ``headlight_intensity``) with an
      embedded :ref:`mjrfRenderOpts` struct (``mjrf.RenderRequest.render_opts`` / ``mjrf.RenderOpts`` in Python). This
@@ -102,12 +114,17 @@ Rendering
      |br| ``mjVIS_SDFITER`` → :ref:`mjVIS_SDF<mjtVisFlag>`
      |br| ``"SDF iters"`` → ``"SDF"``
 
+- Added :ref:`mjEMBED_RAW<mjtEmbed>` (``embed="raw"``) and ``mjModel.tex_datanum`` to embed verbatim file bytes in
+  ``mjModel.tex_data`` with ``tex_width == tex_height == 0``. Classic OpenGL :ref:`mjr_uploadTexture`, Filament,
+  MuJoCo Warp, and :ref:`mj_loadTexture` decode supported raw embedded textures on demand (and return raw KTX bytes
+  directly).
 - Added ``pbr_cube``, ``pbr_cube_transparent``, and ``pbr_cube_reflect`` Filament materials so scalar PBR
   (:ref:`metallic<asset-material-metallic>`, :ref:`roughness<asset-material-roughness>`) works with ``type="cube"``
   base-color textures instead of silently dropping the cubemap texture.
 
 Studio
 ^^^^^^
+- Added a top-left viewport overlay with camera selection, align, and visualization toggles.
 - Unified INI settings persistence across C++ Studio and Python ``studio_app``, adding ``--ini_path`` and
   ``--default_ini_path`` CLI flags (and matching ``App::Config``, ``LauncherConfig``, and ``studio_app.Config`` fields)
   and renaming the default user config file from ``~/.mujoco.ini`` to ``~/.mujoco_studio.ini``. Passing an empty
@@ -120,6 +137,12 @@ Studio
 - Added textured SDF cross-section visualization to Studio (toggled via ``SDF`` in Visualization Flags, with axis,
   plane position, and opacity controls in the Visualization panel), supporting both ``mjGEOM_SDF`` geoms and
   octree-compiled meshes, and added ``sdf_axis``, ``sdf_position``, and ``sdf_opacity`` to :ref:`mjvOption`.
+- Added :ref:`viewer screenshot capture <StudioScreenshots>` (``Viewer.request_screenshot``, ``plugin.Screenshot``,
+  ``plugin.ScreenshotEvent``, and ``plugin.ScreenshotErrorCode``) in both ``NativeViewer`` and ``WebViewer``, and added
+  empty-payload texture freeing to ``WebViewer.upload_image`` to match ``NativeViewer``.
+- Added the opt-in :ref:`PromptComposerPlugin <StudioPromptComposer>` for capturing, cropping, and annotating
+  screenshot sequences (``F8`` / ``Shift+F8``) with persistent sequence-wide note numbering and PNG/prompt export,
+  backed by the UI-free ``mujoco.studio.prompt_composer`` module.
 
 System Identification
 ^^^^^^^^^^^^^^^^^^^^^
@@ -152,6 +175,11 @@ System Identification
 
 Bug fixes
 ^^^^^^^^^
+- Fixed :math:`\dot{J}v` scaling for :ref:`connect<equality-connect>` and :ref:`weld<equality-weld>` constraints under
+  the ``discrete`` :ref:`integrator<option-integrator>` in :ref:`mj_referenceConstraint` and MuJoCo Warp. Previously,
+  both backends divided :math:`\dot{J}v` by the full implicit row factor :math:`f = 1 + hB + h^2 KI`, which suppressed
+  it on stiff rows and increased loop-closure drift; they now apply the chord-consistent midpoint factor
+  :math:`(1 + 1/f)/2`. Existing ``discrete`` models with these constraints can change trajectories.
 - Fixed precision loss in capsule--capsule and sphere--capsule collisions under large common translations in MuJoCo
   (especially ``mjUSESINGLE``) and MuJoCo Warp. Previously, closest points and segment endpoints were constructed in
   world coordinates, which could round away small gaps or overlaps and flip contact detection; closest points are now
@@ -167,6 +195,9 @@ Bug fixes
   :github:user:`wpumacay`). Based on a fix by :github:user:`guptaishaan`.
 - Fixed contact subsampling for heightfield and flex pairs exceeding 50 contacts (``mjMAXCONPAIR``). Previously,
   floating-point rounding noise on flat contact patches could flip selected contacts under sub-nanometer perturbations.
+- When converting MJCF to USD, ``UsdGeomCamera`` ``clippingRange`` now correctly exports in stage units (previously
+  exported 100x too large; :issue:`3990`, reported by :github:user:`code3hr`). Contribution by
+  :github:user:`sylvesterkaczmarek` (:pr:`4000`).
 
 Version 4.2.0 (December 16, 2026)
 ---------------------------------

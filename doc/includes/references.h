@@ -1090,8 +1090,9 @@ typedef struct mjModel_ {
   int*      tex_height;           // number of rows in texture image          (ntex x 1)
   int*      tex_width;            // number of columns in texture image       (ntex x 1)
   int*      tex_nchannel;         // number of channels in texture image      (ntex x 1)
-  mjtSize*  tex_adr;              // start address in tex_data                (ntex x 1)
-  mjtByte*  tex_data;             // pixel values                             (ntexdata x 1)
+  mjtSize*  tex_adr;              // start address in tex_data; -1: by-ref    (ntex x 1)
+  mjtSize*  tex_datanum;          // number of bytes in tex_data; 0: by-ref   (ntex x 1)
+  mjtByte*  tex_data;             // pixel values or raw file bytes           (ntexdata x 1)
   int*      tex_pathadr;          // address of texture asset path; -1: none  (ntex x 1)
   int*      tex_contenttypeadr;   // content type address in paths; -1: none  (ntex x 1)
 
@@ -1797,6 +1798,7 @@ typedef struct mjrfTextureData_ {
 typedef struct mjrfMeshConfig_ {
   mjtSize max_vertices;           // maximum number of vertices
   mjtSize max_indices;            // maximum number of indices
+  mjtSize max_wireframe_indices;  // wireframe line index count (even); 0 to auto-generate
   int num_attributes;             // number of defined attributes
   mjrVertexAttribute attributes[mjMAX_VERTEX_ATTRIBUTES];  // per-vertex attribute information
   mjtBool interleaved;            // true if vertex attributes are interleaved
@@ -1808,6 +1810,8 @@ typedef struct mjrfMeshData_ {
   const void* vertices[mjMAX_VERTEX_ATTRIBUTES];  // per-vertex attribute data arrays
   mjtSize num_indices;            // number of indices
   const void* indices;            // indices data array
+  mjtSize num_wireframe_indices;  // wireframe line indices (match config initially; 0 to keep)
+  const void* wireframe_indices;  // wireframe line indices (required if num_wireframe_indices > 0)
   mjtBool compute_bounds;         // if true, compute bounds from vertex positions
   float bounds_min[3];            // min bounds; assume unset if bounds_min == bounds_max
   float bounds_max[3];            // max bounds; assume unset if bounds_min == bounds_max
@@ -1941,8 +1945,9 @@ typedef enum mjtPassthrough {      // which assets the compiler leaves by refere
 } mjtPassthrough;
 typedef enum mjtEmbed {            // whether an asset's payload is in the model
   mjEMBED_FALSE = 0,               // by reference
-  mjEMBED_TRUE,                    // embedded
+  mjEMBED_TRUE,                    // embedded, decoded
   mjEMBED_AUTO,                    // respect the global compiler flag
+  mjEMBED_RAW,                     // embedded as raw file bytes
 } mjtEmbed;
 typedef enum mjtInertiaFromGeom {  // whether to infer body inertias from child geoms
   mjINERTIAFROMGEOM_FALSE = 0,     // do not use; inertial element required
@@ -4043,8 +4048,9 @@ mjtSize mj_encode(const mjSpec* s, const mjModel* m, const char* filename,
 mjModel* mj_compile(mjSpec* s, const mjVFS* vfs);
 int mj_copyBack(mjSpec* s, const mjModel* m);
 int mj_recompile(mjSpec* s, const mjVFS* vfs, mjModel* m, mjData* d);
-int mj_loadTexture(const mjModel* m, int id, mjtByte** data, int* width, int* height,
-                   int* colorspace, char* error, int error_sz);
+int mj_loadTexture(const mjModel* m, int id, mjtByte** data, mjtSize* nbytes,
+                   int* width, int* height, int* colorspace,
+                   char* error, int error_sz);
 mjModel* mj_embedAssets(const mjModel* m, char* error, int error_sz);
 int mj_saveLastXML(const char* filename, const mjModel* m, char* error, int error_sz);
 void mj_freeLastXML(void);

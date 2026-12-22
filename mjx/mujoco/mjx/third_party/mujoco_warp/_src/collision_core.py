@@ -121,39 +121,32 @@ def mesh_outline_support(geom: Geom, local_dir: wp.vec3, vertid: int) -> int:
 
 
 @wp.func
-def hillclimb_hull(geom: Geom, local_dir: wp.vec3, imax: int, max_dist: float) -> int:
+def hillclimb_hull(geom: Geom, local_dir: wp.vec3, imax: int) -> int:
   """Returns the local id of the hull vertex furthest along local_dir, starting from imax.
 
   Walks 4-wide SoA neighbor blocks (x0..3, y0..3, z0..3) using edge differences relative to
   the current vertex so float32 dot-product rounding ties do not stall on near-coincident
   vertices. Tail lanes repeat the owner vertex (zero edge difference), which never beats
-  best_delta.
+  best_delta. Bounded by numvert steps to guarantee termination on rounding cycles.
   """
   numvert = geom.graph[geom.graphadr]
   vc = geom.graphvert[geom.vertadr + imax]
-  prev = int(-1)
-  tie_steps = int(0)
-  while imax != prev:
+  for _ in range(numvert):
     prev = imax
     best_delta = float(0.0)
     blk = geom.hullblk[geom.hullvertadr + prev]
     for b in range(blk[0], blk[1]):
       ev = geom.hulledge_vert[b]
+      # keep the vec4i load hoisted; indexing hulledge_id[b][k] inside the branch spills heavily
+      ids = geom.hulledge_id[b]
       for k in range(4):
         delta = wp.dot(local_dir, wp.vec3(ev[k], ev[4 + k], ev[8 + k]) - vc)
         if delta > best_delta:
           best_delta = delta
-          imax = geom.hulledge_id[b][k]
-    if imax != prev:
-      vc = geom.graphvert[geom.vertadr + imax]
-      dnew = wp.dot(local_dir, vc)
-      # cap non-increasing tie steps to prevent rounding cycles on flat faces
-      if dnew > max_dist:
-        max_dist = dnew
-      else:
-        tie_steps += 1
-        if tie_steps >= numvert:
-          break
+          imax = ids[k]
+    if imax == prev:
+      break
+    vc = geom.graphvert[geom.vertadr + imax]
   return imax
 
 
@@ -964,7 +957,14 @@ class CollisionContext:
     spec_pair_table: open-addressed pair hash table (table_size,)
     spec_fast_cid: compacted fast broadphase pairs  (naconmax,)
     spec_pair_state: per-pair speculative state     (naconmax,)
-    spec_state: speculative pass counters           (4,)
+    spec_state: speculative pass counters           (5,)
+    spec_hit_meta: (cid, nx) per hitting fast pair  (naconmax,)
+    spec_hit_normal: contact normal per hit pair    (naconmax,)
+    spec_hit_params: (margin, t, closing_dist)      (naconmax,)
+    spec_hit_x1_0: geom 1 initial-pose witnesses    (naconmax, 4)
+    spec_hit_x1_t: geom 1 TOI-pose witnesses        (naconmax, 4)
+    spec_hit_x2_0: geom 2 initial-pose witnesses    (naconmax, 4)
+    spec_hit_x2_t: geom 2 TOI-pose witnesses        (naconmax, 4)
     sensor_collision_due: per-world due mask        (nworld,)
     packed_candidate_indices: broadphase ids by pair type (naconmax,)
     bucket_offsets: CSR offsets into packed candidates    (npairtype + 1,)
@@ -1029,6 +1029,13 @@ class CollisionContext:
   spec_fast_cid: wp.array = None
   spec_pair_state: wp.array = None
   spec_state: wp.array = None
+  spec_hit_meta: wp.array = None
+  spec_hit_normal: wp.array = None
+  spec_hit_params: wp.array = None
+  spec_hit_x1_0: wp.array = None
+  spec_hit_x1_t: wp.array = None
+  spec_hit_x2_0: wp.array = None
+  spec_hit_x2_t: wp.array = None
   sensor_collision_due: wp.array = None
   packed_candidate_indices: wp.array = None
   bucket_offsets: wp.array = None
@@ -1088,6 +1095,7 @@ def multiccd_scratch_dims(
   use_multiccd = (m.opt.disableflags & DisableBit.MULTICCD) == 0
   geom_dims = {
     GeomType.PLANE: (1, 1),
+    GeomType.HFIELD: (4, 3),
     GeomType.CAPSULE: (2, 2),
     GeomType.CYLINDER: (16, 3),
     GeomType.BOX: (4, 3),
@@ -1100,13 +1108,19 @@ def multiccd_scratch_dims(
   nmeshdegmax = 0
   for idx1, g1 in enumerate(types_list):
     for g2 in types_list[idx1:]:
-      if (g1 == GeomType.PLANE and g2 == GeomType.PLANE) or (g1 == GeomType.CAPSULE and g2 == GeomType.CAPSULE):
+      if (
+        (g1 == GeomType.PLANE and g2 == GeomType.PLANE)
+        or (g1 == GeomType.CAPSULE and g2 == GeomType.CAPSULE)
+        or (g1 == GeomType.HFIELD and g2 == GeomType.HFIELD)
+        or (g1 == GeomType.PLANE and g2 == GeomType.HFIELD)
+      ):
         continue
       if m.geom_pair_type_count[upper_trid_index(ngeom_types, g1.value, g2.value)] == 0:
         continue
       has_plane = (g1 == GeomType.PLANE) or (g2 == GeomType.PLANE)
+      has_hfield = (g1 == GeomType.HFIELD) or (g2 == GeomType.HFIELD)
       need_conv = (g1, g2) in convex_set and ((g1 == GeomType.BOX and g2 == GeomType.BOX) or use_multiccd)
-      need_spec = speculative and (has_plane or use_multiccd)
+      need_spec = speculative and not has_hfield and (has_plane or use_multiccd)
       if need_conv or need_spec:
         p1, d1 = geom_dims[g1]
         p2, d2 = geom_dims[g2]
