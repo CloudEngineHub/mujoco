@@ -195,6 +195,10 @@ System Identification
 
      **Migration:** Pass ``target="both"`` explicitly to preserve the previous behavior.
 
+- Added ``mujoco.sysid.paired_error_test`` and ``mujoco.sysid.PairedErrorTest`` for paired model comparison on
+  held-out tracking errors, using whole-sequence paired Student-t clustering for at least ``min_clusters``
+  trajectories and fixed-b Bartlett Diebold-Mariano fallback (Kiefer and Vogelsang, 2005) with correlation
+  diagnostics for fewer trajectories.
 - Added ``mujoco.sysid.calculate_robust_intervals`` and ``mujoco.sysid.RobustIntervals`` for correlation-aware
   cluster-jackknife (CR3) confidence intervals on autocorrelated tracking residuals, with proportional sub-window
   fallback for fewer than ``min_clusters`` sequences and reliability diagnostics (``warnings`` and ``is_reliable``).
@@ -222,6 +226,25 @@ General
   and ``usd_decoder_plugin`` when ``MUJOCO_WITH_USD`` is enabled) to ``MUJOCO_INSTALL_PLUGIN_DIR`` (defaulting to
   ``bin/mujoco_plugin``) with relative ``INSTALL_RPATH`` entries, and ``package_uri`` is now included in pre-built
   release archives, Python wheels, and Bazel builds.
+
+Models
+^^^^^^
+
+.. youtube:: b0QiW1EuLsI
+   :align: right
+   :width: 40%
+
+- Added six closed-loop mechanism examples in
+  `model/mechanisms <https://github.com/google-deepmind/mujoco/tree/main/model/mechanisms>`__ (``stewart.xml``,
+  ``delta.xml``, ``scissor_lift.xml``, ``hoberman_sphere.xml``, ``strandbeest.xml``, and ``buggy.xml``) built from
+  primitive geoms and site-based ``<connect>`` equalities. Inspired by Skild AI's
+  `Loops of Steel <https://skild.ai/blogs/loops-of-steel>`__ blog post.
+
+.. container:: custom-clear
+
+   .. raw:: html
+
+      <div style="clear: both;"></div>
 
 Bug fixes
 ^^^^^^^^^
